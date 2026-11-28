@@ -3,6 +3,98 @@ import { Search, X, Package, Receipt, ShoppingBag, Users } from "lucide-react";
 import { search } from "../api/search";
 import { formatMoney } from "../utils/currency";
 
+const normalizeSearchText = (val) =>
+  String(val ?? "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+
+const compactSearchText = (val) => normalizeSearchText(val).replace(/\s+/g, "");
+
+const buildQueryVariants = (rawQuery) => {
+  const trimmed = String(rawQuery ?? "").trim();
+  if (!trimmed) return [];
+
+  const variants = new Set([trimmed]);
+  const compact = compactSearchText(trimmed);
+
+  // e.g. "a1562" -> "a-1562", "ord123" -> "ord-123"
+  const alphaNumMatch = compact.match(/^([a-z]{1,6})(\d+)$/);
+  if (alphaNumMatch) {
+    variants.add(`${alphaNumMatch[1]}-${alphaNumMatch[2]}`);
+    variants.add(`${alphaNumMatch[1].toUpperCase()}-${alphaNumMatch[2]}`);
+  }
+
+  return Array.from(variants);
+};
+
+const mergeSearchPayloads = (payloads) => {
+  const mergeById = (key) => {
+    const seen = new Set();
+    const out = [];
+    for (const payload of payloads) {
+      for (const item of payload?.[key] || []) {
+        const id = item?._id ?? JSON.stringify(item);
+        if (!seen.has(id)) {
+          seen.add(id);
+          out.push(item);
+        }
+      }
+    }
+    return out;
+  };
+
+  return {
+    products: mergeById("products"),
+    sales: mergeById("sales"),
+    purchases: mergeById("purchases"),
+    contacts: mergeById("contacts"),
+  };
+};
+
+const matchesNormalizedQuery = (record, rawQuery) => {
+  const normQ = normalizeSearchText(rawQuery);
+  const compQ = compactSearchText(rawQuery);
+  if (!normQ && !compQ) return true;
+
+  const tokens = normQ.split(" ").filter(Boolean);
+  const haystackParts = [];
+
+  const collect = (item) => {
+    if (!item) return;
+    if (typeof item === "string" || typeof item === "number") {
+      haystackParts.push(String(item));
+      return;
+    }
+    if (Array.isArray(item)) {
+      item.forEach(collect);
+      return;
+    }
+    if (typeof item === "object") {
+      Object.values(item).forEach((v) => {
+        if (v && typeof v === "object") {
+          collect(v);
+        } else if (typeof v === "string" || typeof v === "number") {
+          haystackParts.push(String(v));
+        }
+      });
+    }
+  };
+
+  collect(record);
+
+  const combinedRaw = haystackParts.join(" ");
+  const normHaystack = normalizeSearchText(combinedRaw);
+  const compHaystack = compactSearchText(combinedRaw);
+
+  const allTokensMatch = tokens.every((t) => normHaystack.includes(t));
+  const compactMatches = compQ ? compHaystack.includes(compQ) : false;
+
+  return allTokensMatch || compactMatches;
+};
+
 /**
  * A Cmd/Ctrl+K search palette. Fans a query out across products, sales,
  * expenses (purchases), and contacts, letting the user jump straight
@@ -18,34 +110,97 @@ export default function SearchModal({ open, onClose, onNavigate }) {
   });
   const [loading, setLoading] = useState(false);
   const inputRef = useRef(null);
+  const cacheRef = useRef(new Map());
+  const inFlightRef = useRef(new Map());
+  const activeQueryKeyRef = useRef("");
 
   useEffect(() => {
     if (open) {
       setQ("");
       setResults({ products: [], sales: [], purchases: [], contacts: [] });
+      activeQueryKeyRef.current = "";
       setTimeout(() => inputRef.current?.focus(), 30);
     }
   }, [open]);
 
   useEffect(() => {
-    if (!open || !q.trim()) {
+    const trimmed = q.trim();
+    if (!open || !trimmed) {
+      activeQueryKeyRef.current = "";
       setResults({ products: [], sales: [], purchases: [], contacts: [] });
+      setLoading(false);
       return;
     }
+
+    const normKey = normalizeSearchText(trimmed) || trimmed.toLowerCase();
+    const compactKey = compactSearchText(trimmed);
+    const cacheKey = compactKey || normKey;
+    activeQueryKeyRef.current = cacheKey;
+
+    const applyFiltered = (rawRes, term) => {
+      const base = {
+        products: rawRes.products || [],
+        sales: rawRes.sales || [],
+        purchases: rawRes.purchases || [],
+        contacts: rawRes.contacts || [],
+      };
+
+      const filtered = {
+        products: base.products.filter((item) => matchesNormalizedQuery(item, term)),
+        sales: base.sales.filter((item) => matchesNormalizedQuery(item, term)),
+        purchases: base.purchases.filter((item) => matchesNormalizedQuery(item, term)),
+        contacts: base.contacts.filter((item) => matchesNormalizedQuery(item, term)),
+      };
+
+      const anyFiltered =
+        filtered.products.length ||
+        filtered.sales.length ||
+        filtered.purchases.length ||
+        filtered.contacts.length;
+
+      setResults(anyFiltered ? filtered : base);
+    };
+
+    if (cacheRef.current.has(cacheKey)) {
+      applyFiltered(cacheRef.current.get(cacheKey), trimmed);
+      setLoading(false);
+      return;
+    }
+
     setLoading(true);
+
     const handle = setTimeout(() => {
-      search(q.trim())
-        .then((res) =>
-          setResults({
-            products: res.products || [],
-            sales: res.sales || [],
-            purchases: res.purchases || [],
-            contacts: res.contacts || [],
-          })
-        )
-        .finally(() => setLoading(false));
-    }, 220);
-    return () => clearTimeout(handle);
+      let promise = inFlightRef.current.get(cacheKey);
+      if (!promise) {
+        const variants = buildQueryVariants(trimmed);
+        promise = Promise.all(variants.map((v) => search(v))).then((payloads) => {
+          const merged = mergeSearchPayloads(payloads);
+          cacheRef.current.set(cacheKey, merged);
+          return merged;
+        });
+        inFlightRef.current.set(cacheKey, promise);
+      }
+
+      promise
+        .then((res) => {
+          if (activeQueryKeyRef.current !== cacheKey) return;
+          applyFiltered(res || {}, trimmed);
+        })
+        .catch(() => {
+          if (activeQueryKeyRef.current !== cacheKey) return;
+          setResults({ products: [], sales: [], purchases: [], contacts: [] });
+        })
+        .finally(() => {
+          inFlightRef.current.delete(cacheKey);
+          if (activeQueryKeyRef.current === cacheKey) {
+            setLoading(false);
+          }
+        });
+    }, 350);
+
+    return () => {
+      clearTimeout(handle);
+    };
   }, [q, open]);
 
   useEffect(() => {
@@ -219,3 +374,5 @@ function ResultRow({ title, subtitle, trailing, onClick }) {
     </button>
   );
 }
+
+
