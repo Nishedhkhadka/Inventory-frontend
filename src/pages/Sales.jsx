@@ -408,6 +408,9 @@ export default function Sales({ initialSearch, openFormOnLoad }) {
   // FORM CALCULATIONS
   // ---------------------------------------------------------
 
+  const isDeliveryFeeGreyedOut =
+    orderForm.status === "Returning" || orderForm.status === "Returned";
+
   const subtotal = useMemo(
     () => lines.reduce((sum, l) => sum + (Number(l.lineTotal) || 0), 0),
     [lines],
@@ -1610,8 +1613,15 @@ export default function Sales({ initialSearch, openFormOnLoad }) {
               </div>
             </label>
 
-            <label className="text-xs text-muted flex flex-col gap-1">
-              Delivery fee charged to customer
+            <label
+              className={`text-xs flex flex-col gap-1 ${
+                isDeliveryFeeGreyedOut ? "text-muted/60" : "text-muted"
+              }`}
+            >
+              <span>
+                Delivery fee charged to customer
+                {isDeliveryFeeGreyedOut ? " (not added)" : ""}
+              </span>
               <input
                 type="number"
                 min="0"
@@ -1624,7 +1634,11 @@ export default function Sales({ initialSearch, openFormOnLoad }) {
                     deliveryFeeCharged: e.target.value,
                   })
                 }
-                className="px-3 py-2 text-sm bg-paper rounded-md border border-line"
+                className={`px-3 py-2 text-sm rounded-md border ${
+                  isDeliveryFeeGreyedOut
+                    ? "bg-gray-200 text-gray-400 border-gray-300 opacity-70"
+                    : "bg-paper border-line"
+                }`}
               />
             </label>
 
