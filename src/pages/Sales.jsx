@@ -1614,11 +1614,16 @@ export default function Sales({ initialSearch, openFormOnLoad }) {
             </label>
 
             <label
-              className={`text-xs flex flex-col gap-1 ${
+              className={`text-xs flex flex-col gap-1 min-w-0 ${
                 isDeliveryFeeGreyedOut ? "text-muted/60" : "text-muted"
               }`}
+              title={
+                isDeliveryFeeGreyedOut
+                  ? "Delivery fee charged to customer (not added)"
+                  : "Delivery fee charged to customer"
+              }
             >
-              <span>
+              <span className="truncate">
                 Delivery fee charged to customer
                 {isDeliveryFeeGreyedOut ? " (not added)" : ""}
               </span>
