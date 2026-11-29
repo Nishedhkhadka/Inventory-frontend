@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Search, X, Package, Receipt, ShoppingBag, Users } from "lucide-react";
+import { Search, X, Package, Receipt, ShoppingBag, Users, Repeat } from "lucide-react";
 import { search } from "../api/search";
 import { formatMoney } from "../utils/currency";
 
@@ -276,14 +276,19 @@ export default function SearchModal({ open, onClose, onNavigate }) {
           {results.sales.length > 0 && (
             <ResultGroup label="Sales orders" icon={Receipt}>
               {results.sales.map((s) => {
+                const isExchange = /exchange/i.test(
+                  `${s.notes || ""} ${s.invoiceRemarks || ""} ${s.orderId || ""}`
+                );
                 const titleText = s.pointOfContact
                   ? `${s.orderId} — ${s.pointOfContact}`
                   : s.orderId;
 
+                const productLabel = s.product?.name || "—";
+
                 const billBadge = s.billNo ? `Bill #${s.billNo}` : null;
                 const subtitleText = [
                   billBadge,
-                  s.product?.name || "—",
+                  productLabel,
                   s.status,
                 ]
                   .filter(Boolean)
@@ -292,7 +297,19 @@ export default function SearchModal({ open, onClose, onNavigate }) {
                 return (
                   <ResultRow
                     key={s._id}
-                    title={titleText}
+                    title={
+                      <span className="inline-flex items-center gap-1.5 min-w-0">
+                        <span className="truncate">{titleText}</span>
+                        {isExchange && (
+                          <Repeat
+                            size={13}
+                            className="text-moss shrink-0"
+                            title="Exchanged order"
+                            aria-label="Exchanged order"
+                          />
+                        )}
+                      </span>
+                    }
                     subtitle={subtitleText}
                     trailing={formatMoney(s.grandTotal ?? s.lineTotal)}
                     onClick={() => go("sales", s.billNo || q.trim())}
@@ -374,5 +391,3 @@ function ResultRow({ title, subtitle, trailing, onClick }) {
     </button>
   );
 }
-
-

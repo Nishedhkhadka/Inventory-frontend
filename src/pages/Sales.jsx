@@ -53,6 +53,27 @@ const PAID_STATUSES = ["COD", "Paid", "Unpaid"];
 
 const round2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
 
+// Nepali fiscal year runs Shrawan 1 (~July 17) to Ashadh end (~July 16 next year)
+const getFiscalYearMeta = (dateInput) => {
+  const d = dateInput ? new Date(dateInput) : new Date();
+  const baseDate = Number.isNaN(d.getTime()) ? new Date() : d;
+
+  const year = baseDate.getFullYear();
+  const month = baseDate.getMonth() + 1;
+  const day = baseDate.getDate();
+
+  const afterShrawanStart = month > 7 || (month === 7 && day >= 17);
+  const fyStartAdYear = afterShrawanStart ? year : year - 1;
+  const bsYear = afterShrawanStart ? year + 57 : year + 56;
+  const fyStartBs = afterShrawanStart ? bsYear : bsYear - 1;
+  const fyEndBs = fyStartBs + 1;
+
+  return {
+    fyLabel: `${String(fyStartBs).slice(-2)}/${String(fyEndBs).slice(-2)}`,
+    fyStartDate: `${fyStartAdYear}-07-17`,
+  };
+};
+
 const makeEmptyLine = () => ({
   product: "",
   color: "",
@@ -90,6 +111,7 @@ const makeEmptyOrderForm = () => ({
 
 export default function Sales({ initialSearch, openFormOnLoad }) {
   const [sales, setSales] = useState([]);
+  const [fySales, setFySales] = useState([]);
   const [products, setProducts] = useState([]);
   const [locations, setLocations] = useState([]);
   const [defaultLocation, setDefaultLocation] = useState(null);
@@ -167,6 +189,19 @@ export default function Sales({ initialSearch, openFormOnLoad }) {
     });
   }, [search, status, page, fromDate, toDate]);
 
+  const loadFiscalYearBills = useCallback((orderDateValue) => {
+    const { fyStartDate } = getFiscalYearMeta(orderDateValue);
+    fetchSales({
+      from: fyStartDate,
+      page: 1,
+      limit: 5000,
+    })
+      .then((res) => {
+        setFySales(res.data || []);
+      })
+      .catch(() => {});
+  }, []);
+
   useEffect(() => {
     fetchLocations().then((locs) => {
       setLocations(locs);
@@ -204,11 +239,69 @@ export default function Sales({ initialSearch, openFormOnLoad }) {
   }, [load]);
 
   useEffect(() => {
+    if (showForm && orderForm.billIssued) {
+      loadFiscalYearBills(orderForm.orderDate);
+    }
+  }, [showForm, orderForm.billIssued, orderForm.orderDate, loadFiscalYearBills]);
+
+  useEffect(() => {
     if (openFormOnLoad) {
       fetchProducts().then(setProducts);
       window.scrollTo({ top: 0, behavior: "smooth" });
     }
   }, [openFormOnLoad]);
+
+  // ---------------------------------------------------------
+  // FISCAL YEAR BILL SUGGESTION & DUPLICATE CHECK
+  // ---------------------------------------------------------
+
+  const suggestedBillNo = useMemo(() => {
+    const { fyLabel } = getFiscalYearMeta(orderForm.orderDate);
+    const prefix = `FY${fyLabel}-`;
+    let maxSeq = 0;
+
+    const allKnown = [...fySales, ...sales];
+    const seenIds = new Set();
+
+    for (const s of allKnown) {
+      const id = s._id || `${s.orderId}-${s.billNo}`;
+      if (seenIds.has(id)) continue;
+      seenIds.add(id);
+
+      if (!s.billNo) continue;
+      if (getFiscalYearMeta(s.orderDate || s.createdAt).fyLabel !== fyLabel) continue;
+
+      const match = String(s.billNo).toUpperCase().match(/(\d+)$/);
+      if (match) {
+        const num = parseInt(match[1], 10);
+        if (!Number.isNaN(num) && num > maxSeq) {
+          maxSeq = num;
+        }
+      }
+    }
+
+    return `${prefix}${String(maxSeq + 1).padStart(3, "0")}`;
+  }, [fySales, sales, orderForm.orderDate]);
+
+  const duplicateBillExists = useMemo(() => {
+    const entered = (orderForm.billNo || "").trim().toUpperCase();
+    if (!entered) return false;
+
+    const editingOrderBase = editingGroup
+      ? baseOrderId(editingGroup.primary.orderId)
+      : null;
+
+    const allKnown = [...fySales, ...sales];
+
+    return allKnown.some((s) => {
+      if (!s.billNo) return false;
+      if (String(s.billNo).trim().toUpperCase() !== entered) return false;
+      if (editingOrderBase && baseOrderId(s.orderId) === editingOrderBase) {
+        return false;
+      }
+      return true;
+    });
+  }, [fySales, sales, orderForm.billNo, editingGroup]);
 
   // ---------------------------------------------------------
   // PRODUCT MAP & LOCATION STOCK HELPER
@@ -652,6 +745,7 @@ export default function Sales({ initialSearch, openFormOnLoad }) {
         : group.deliveryLine.deliveryCost;
     const locationId = group.primary.location?._id || group.primary.location || defaultLocation?._id || "";
     const originalOrderId = baseOrderId(group.primary.orderId);
+    const existingBillNo = group.lines.find((l) => l.billNo)?.billNo || "";
 
     const exchangeTargetName = window.prompt("What product/item are they exchanging this for?");
     if (!exchangeTargetName) return;
@@ -677,8 +771,8 @@ export default function Sales({ initialSearch, openFormOnLoad }) {
     setEditingGroup(null);
     setOrderForm({
       orderId: "",
-      billNo: "",
-      billIssued: false,
+      billNo: existingBillNo,
+      billIssued: Boolean(existingBillNo),
       status: "In progress",
       paidStatus: group.primary.paidStatus || "COD",
       pointOfContact: customerName,
@@ -1011,31 +1105,46 @@ export default function Sales({ initialSearch, openFormOnLoad }) {
     {
       key: "orderCustomer",
       header: "Order / Customer",
-      render: (r) => (
-        <div className="min-w-[180px] max-w-[230px]">
-          <div className="flex items-center gap-2 mb-0.5">
-            <span className="font-normal text-sm text-gray-600">
-              {baseOrderId(r.primary.orderId) || "—"}
-            </span>
+      render: (r) => {
+        const isExchange = /exchange/i.test(
+          `${r.primary.notes || ""} ${r.primary.invoiceRemarks || ""} ${r.primary.orderId || ""}`
+        );
 
-            {r.primary.billNo && (
-              <span className="text-[10px] text-gray-500 border-gray-700 border rounded-full px-2 py-0.6 font-medium">
-                {r.primary.billNo}
+        return (
+          <div className="min-w-[180px] max-w-[230px]">
+            <div className="flex items-center gap-2 mb-0.5">
+              <span className="font-normal text-sm text-gray-600">
+                {baseOrderId(r.primary.orderId) || "—"}
               </span>
+
+              {isExchange && (
+                <Repeat
+                  size={13}
+                  className="text-moss shrink-0"
+                  title="Exchanged order"
+                  aria-label="Exchanged order"
+                />
+              )}
+
+              {r.primary.billNo && (
+                <span className="text-[10px] text-gray-500 border-gray-700 border rounded-full px-2 py-0.6 font-medium">
+                  {r.primary.billNo}
+                </span>
+              )}
+            </div>
+
+            <div className="font-semibold text-gray-900 truncate">
+              {r.primary.pointOfContact || "Walk-in customer"}
+            </div>
+
+            {r.primary.customerPhone && (
+              <div className="text-xs text-gray-500 truncate">
+                {r.primary.customerPhone}
+              </div>
             )}
           </div>
-
-          <div className="font-semibold text-gray-900 truncate">
-            {r.primary.pointOfContact || "Walk-in customer"}
-          </div>
-
-          {r.primary.customerPhone && (
-            <div className="text-xs text-gray-500 truncate">
-              {r.primary.customerPhone}
-            </div>
-          )}
-        </div>
-      ),
+        );
+      },
     },
 
     {
@@ -1161,10 +1270,7 @@ export default function Sales({ initialSearch, openFormOnLoad }) {
       key: "notes",
       header: "Notes",
       render: (r) => (
-        <span
-          className="block max-w-[160px] truncate text-xs text-muted"
-          title={r.primary.notes || ""}
-        >
+        <span className="block max-w-[160px] text-[12px] leading-3.5 text-muted whitespace-normal break-words">
           {r.primary.notes || "—"}
         </span>
       ),
@@ -1392,11 +1498,15 @@ export default function Sales({ initialSearch, openFormOnLoad }) {
               <button
                 type="button"
                 onClick={() => {
+                  const nextIssued = !orderForm.billIssued;
                   setOrderForm((prev) => ({
                     ...prev,
-                    billIssued: !prev.billIssued,
+                    billIssued: nextIssued,
                     billNo: prev.billIssued ? "" : prev.billNo,
                   }));
+                  if (nextIssued) {
+                    loadFiscalYearBills(orderForm.orderDate);
+                  }
                 }}
                 aria-label={orderForm.billIssued ? "Bill enabled" : "Bill disabled"}
                 aria-pressed={orderForm.billIssued}
@@ -1423,19 +1533,26 @@ export default function Sales({ initialSearch, openFormOnLoad }) {
             </div>
 
             {orderForm.billIssued && (
-              <input
-                type="text"
-                placeholder="Enter bill number"
-                value={orderForm.billNo || ""}
-                onChange={(e) =>
-                  setOrderForm((prev) => ({
-                    ...prev,
-                    billNo: e.target.value.toUpperCase(),
-                  }))
-                }
-                className="w-1/5 px-3 py-2 text-sm bg-paper rounded-md border border-line focus:outline-none focus:border-moss"
-                autoComplete="off"
-              />
+              <div className="space-y-1">
+                <input
+                  type="text"
+                  placeholder={suggestedBillNo}
+                  value={orderForm.billNo || ""}
+                  onChange={(e) =>
+                    setOrderForm((prev) => ({
+                      ...prev,
+                      billNo: e.target.value.toUpperCase(),
+                    }))
+                  }
+                  className="w-1/5 px-3 py-2 text-sm bg-paper rounded-md border border-line focus:outline-none focus:border-moss"
+                  autoComplete="off"
+                />
+                {duplicateBillExists && (
+                  <p className="text-xs text-clay">
+                    Bill number already exists.
+                  </p>
+                )}
+              </div>
             )}
           </div>
 
@@ -1931,6 +2048,9 @@ export default function Sales({ initialSearch, openFormOnLoad }) {
             const total = Number(r.lineTotal || 0) + delivery;
             const billNo = r.lines.find((l) => l.billNo)?.billNo || "";
             const rawDate = r.primary.orderDate || r.primary.createdAt;
+            const isExchange = /exchange/i.test(
+              `${r.primary.notes || ""} ${r.primary.invoiceRemarks || ""} ${r.primary.orderId || ""}`
+            );
 
             const formattedDate = rawDate
               ? new Date(rawDate).toLocaleDateString("en-US", {
@@ -1972,6 +2092,14 @@ export default function Sales({ initialSearch, openFormOnLoad }) {
                           <span className="font-semibold text-xs text-ink truncate">
                             {baseOrderId(r.primary.orderId) || "—"}
                           </span>
+                          {isExchange && (
+                            <Repeat
+                              size={12}
+                              className="text-moss shrink-0"
+                              title="Exchanged order"
+                              aria-label="Exchanged order"
+                            />
+                          )}
                           <span className="text-[9px] text-muted shrink-0">
                             {formattedDate}
                           </span>
