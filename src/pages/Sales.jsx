@@ -472,11 +472,19 @@ export default function Sales({ initialSearch, openFormOnLoad }) {
   // ---------------------------------------------------------
 
   const handleStatusChange = async (group, newStatus) => {
+    const isReturnStatus = newStatus === "Returning" || newStatus === "Returned";
+
     setSales((prevSales) =>
       prevSales.map((s) => {
         const groupKey = baseOrderId(s.orderId) || s._id;
         if (groupKey === group.key) {
-          return { ...s, status: newStatus };
+          return {
+            ...s,
+            status: newStatus,
+            ...(isReturnStatus && s._id === group.deliveryLine?._id
+              ? { deliveryFeeCharged: 0 }
+              : {}),
+          };
         }
         return s;
       })
@@ -484,7 +492,14 @@ export default function Sales({ initialSearch, openFormOnLoad }) {
 
     try {
       await Promise.all(
-        group.lines.map((l) => updateSale(l._id, { status: newStatus })),
+        group.lines.map((l) =>
+          updateSale(l._id, {
+            status: newStatus,
+            ...(isReturnStatus && l._id === group.deliveryLine?._id
+              ? { deliveryFeeCharged: 0 }
+              : {}),
+          }),
+        ),
       );
     } catch (err) {
       alert("Failed to update status on server.");
@@ -610,6 +625,11 @@ export default function Sales({ initialSearch, openFormOnLoad }) {
     const customerPhone = group.primary.customerPhone || "";
     const deliveryPartner = group.deliveryLine?.deliveryPartner || "";
     const prevDeliveryFee = Number(group.deliveryLine?.deliveryFeeCharged) || 0;
+    const prevDeliveryCost =
+      group.deliveryLine?.deliveryCost === null ||
+      group.deliveryLine?.deliveryCost === undefined
+        ? ""
+        : group.deliveryLine.deliveryCost;
     const locationId = group.primary.location?._id || group.primary.location || defaultLocation?._id || "";
     const originalOrderId = baseOrderId(group.primary.orderId);
 
@@ -649,7 +669,7 @@ export default function Sales({ initialSearch, openFormOnLoad }) {
       invoiceRemarks: "",
       deliveryPartner: deliveryPartner,
       deliveryFeeCharged: prevDeliveryFee > 0 ? prevDeliveryFee : "",
-      deliveryCost: "",
+      deliveryCost: prevDeliveryCost,
     });
 
     setShowInvoiceRemarks(false);
@@ -1256,12 +1276,17 @@ export default function Sales({ initialSearch, openFormOnLoad }) {
 
             <select
               value={orderForm.status}
-              onChange={(e) =>
-                setOrderForm({
-                  ...orderForm,
-                  status: e.target.value,
-                })
-              }
+              onChange={(e) => {
+                const nextStatus = e.target.value;
+                setOrderForm((prev) => ({
+                  ...prev,
+                  status: nextStatus,
+                  deliveryFeeCharged:
+                    nextStatus === "Returning" || nextStatus === "Returned"
+                      ? 0
+                      : prev.deliveryFeeCharged,
+                }));
+              }}
               className={`px-3 py-2 text-sm rounded-md font-medium border-0 ${
                 STATUS_TONE[orderForm.status] ||
                 "bg-paper text-ink border border-line"
