@@ -10,6 +10,7 @@ import {
 } from "../api/sales";
 import { fetchProducts } from "../api/products";
 import { fetchLocations } from "../api/locations";
+import { fetchBusinessProfile } from "../api/businessProfile";
 import DataTable from "../components/DataTable";
 import { focusNextOnEnter } from "../utils/formNav";
 import { formatDate, todayStr } from "../utils/dateFmt";
@@ -92,6 +93,7 @@ export default function Sales({ initialSearch, openFormOnLoad }) {
   const [products, setProducts] = useState([]);
   const [locations, setLocations] = useState([]);
   const [defaultLocation, setDefaultLocation] = useState(null);
+  const [returnDeliveryMultiplier, setReturnDeliveryMultiplier] = useState(0.5);
 
   const [search, setSearch] = useState(initialSearch || "");
   const [status, setStatus] = useState("");
@@ -174,6 +176,14 @@ export default function Sales({ initialSearch, openFormOnLoad }) {
         setOrderForm((prev) => ({ ...prev, location: prev.location || def._id }));
       }
     });
+    fetchBusinessProfile()
+      .then((profileData) => {
+        const mult = Number(profileData?.returnDeliveryMultiplier);
+        if (!Number.isNaN(mult) && mult >= 0) {
+          setReturnDeliveryMultiplier(mult);
+        }
+      })
+      .catch(() => {});
   }, []);
 
   useEffect(() => {
@@ -473,6 +483,10 @@ export default function Sales({ initialSearch, openFormOnLoad }) {
 
   const handleStatusChange = async (group, newStatus) => {
     const isReturnStatus = newStatus === "Returning" || newStatus === "Returned";
+    const baseDeliveryCost = Number(group.deliveryLine?.deliveryCost) || 0;
+    const computedReturnDeliveryCost = isReturnStatus
+      ? round2(baseDeliveryCost * (Number(returnDeliveryMultiplier) || 0))
+      : undefined;
 
     setSales((prevSales) =>
       prevSales.map((s) => {
@@ -482,7 +496,10 @@ export default function Sales({ initialSearch, openFormOnLoad }) {
             ...s,
             status: newStatus,
             ...(isReturnStatus && s._id === group.deliveryLine?._id
-              ? { deliveryFeeCharged: 0 }
+              ? {
+                  deliveryFeeCharged: 0,
+                  deliveryCost: computedReturnDeliveryCost,
+                }
               : {}),
           };
         }
@@ -496,7 +513,10 @@ export default function Sales({ initialSearch, openFormOnLoad }) {
           updateSale(l._id, {
             status: newStatus,
             ...(isReturnStatus && l._id === group.deliveryLine?._id
-              ? { deliveryFeeCharged: 0 }
+              ? {
+                  deliveryFeeCharged: 0,
+                  deliveryCost: computedReturnDeliveryCost,
+                }
               : {}),
           }),
         ),
@@ -1278,13 +1298,21 @@ export default function Sales({ initialSearch, openFormOnLoad }) {
               value={orderForm.status}
               onChange={(e) => {
                 const nextStatus = e.target.value;
+                const isReturnStatus =
+                  nextStatus === "Returning" || nextStatus === "Returned";
                 setOrderForm((prev) => ({
                   ...prev,
                   status: nextStatus,
-                  deliveryFeeCharged:
-                    nextStatus === "Returning" || nextStatus === "Returned"
-                      ? 0
-                      : prev.deliveryFeeCharged,
+                  deliveryFeeCharged: isReturnStatus
+                    ? 0
+                    : prev.deliveryFeeCharged,
+                  deliveryCost:
+                    isReturnStatus && prev.deliveryCost !== ""
+                      ? round2(
+                          (Number(prev.deliveryCost) || 0) *
+                            (Number(returnDeliveryMultiplier) || 0),
+                        )
+                      : prev.deliveryCost,
                 }));
               }}
               className={`px-3 py-2 text-sm rounded-md font-medium border-0 ${

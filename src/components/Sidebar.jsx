@@ -5,7 +5,7 @@ import {
   Wallet,
   UploadCloud,
   PackageCheck,
-  Users as UsersIcon,
+  Settings,
   Building2,
   LogOut,
   X,
@@ -41,7 +41,7 @@ export default function Sidebar({
     setProfile(getBusinessProfile());
   }, []);
 
-  // Conditionally include Expenses and Users only if the user is an admin
+  // Conditionally include Expenses and Settings only if the user is an admin
   const items = isAdmin
     ? [
         { key: "dashboard", label: "Dashboard", icon: LayoutGrid },
@@ -51,7 +51,7 @@ export default function Sidebar({
         { key: "inventory", label: "Inventory", icon: Package },
         { key: "contacts", label: "Contacts", icon: Building2 },
         { key: "import", label: "Import data", icon: UploadCloud },
-        { key: "users", label: "Users", icon: UsersIcon },
+        { key: "users", label: "Settings", icon: Settings },
       ]
     : STANDARD_NAV_ITEMS;
 

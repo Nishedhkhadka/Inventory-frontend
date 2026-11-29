@@ -895,7 +895,7 @@ export default function Inventory({ initialSearch }) {
       {/* MANAGE LOCATIONS MODAL */}
       {showLocationModal && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-ink/40 px-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-ink/40 backdrop-blur-sm px-4"
           onClick={() => setShowLocationModal(false)}
         >
           <div
@@ -1228,7 +1228,7 @@ export default function Inventory({ initialSearch }) {
       {/* TRANSFER MODAL */}
       {transferProduct && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-ink/40 px-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-ink/40 backdrop-blur-sm px-4"
           onClick={() => setTransferProduct(null)}
         >
           <div
@@ -1358,7 +1358,7 @@ export default function Inventory({ initialSearch }) {
       {/* HISTORY MODAL */}
       {historyFor && (
         <div
-          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-ink/40 px-0 sm:px-4"
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-ink/40 backdrop-blur-sm px-0 sm:px-4"
           onClick={() => setHistoryFor(null)}
         >
           <div
