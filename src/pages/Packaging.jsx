@@ -371,61 +371,62 @@ export default function Packaging({ onNavigate }) {
       )}
 
       {sales.length > 0 && (
-        <div className="flex flex-wrap items-center gap-3 bg-card border border-line rounded-lg px-4 py-2.5">
-          <button
-            onClick={selectedIds.size === groupedPendingSales.length ? clearSelection : selectAll}
-            className="flex items-center gap-1.5 text-sm text-muted hover:text-ink"
-          >
-            {selectedIds.size === groupedPendingSales.length ? <CheckSquare size={15} /> : <Square size={15} />}
-            {selectedIds.size > 0 ? `${selectedIds.size} selected` : "Select all"}
-          </button>
-          {selectedIds.size > 0 && (
-            <>
-              <button onClick={clearSelection} className="text-sm text-muted hover:text-ink">
+        <div className="flex items-center justify-between gap-2 bg-card border border-line rounded-lg px-3 sm:px-4 py-2.5">
+          <div className="flex items-center gap-2.5 min-w-0 shrink-0">
+            <button
+              onClick={selectedIds.size === groupedPendingSales.length ? clearSelection : selectAll}
+              className="flex items-center gap-1.5 text-xs sm:text-sm text-muted hover:text-ink whitespace-nowrap"
+            >
+              {selectedIds.size === groupedPendingSales.length ? <CheckSquare size={15} /> : <Square size={15} />}
+              {selectedIds.size > 0 ? `${selectedIds.size} selected` : "Select all"}
+            </button>
+            {selectedIds.size > 0 && (
+              <button onClick={clearSelection} className="text-xs sm:text-sm text-muted hover:text-ink whitespace-nowrap">
                 Clear
               </button>
-              <button
-                onMouseDown={handleMouseDown}
-                onMouseUp={handleMouseUp}
-                onMouseLeave={handleMouseLeave}
-                onTouchStart={handleTouchStart}
-                onTouchEnd={handleTouchEnd}
-                disabled={bulkMarking}
-                title="Click to mark packed, or press & hold for Transit"
-                className="ml-auto relative overflow-hidden flex items-center justify-center gap-1.5 bg-moss text-white text-sm font-medium px-4 py-1.5 rounded-md hover:bg-moss-dark disabled:opacity-50 transition-all duration-150 select-none min-w-[170px]"
-              >
-                {/* Smooth Delivery Fill & Truck Drive Animation */}
-                {holdingProgress > 0 && (
-                  <div
-                    className="absolute left-0 top-0 bottom-0 bg-moss-dark transition-all ease-out duration-75 flex items-center justify-end pr-1 z-0 shadow-inner"
-                    style={{ width: `${holdingProgress}%` }}
-                  >
-                    <div className="animate-pulse flex items-center">
-                      <Truck size={15} className="text-amber-300 drop-shadow-sm" />
-                    </div>
+            )}
+          </div>
+          {selectedIds.size > 0 && (
+            <button
+              onMouseDown={handleMouseDown}
+              onMouseUp={handleMouseUp}
+              onMouseLeave={handleMouseLeave}
+              onTouchStart={handleTouchStart}
+              onTouchEnd={handleTouchEnd}
+              disabled={bulkMarking}
+              title="Click to mark packed, or press & hold for Transit"
+              className="ml-auto relative overflow-hidden flex items-center justify-center gap-1.5 bg-moss text-white text-xs sm:text-sm font-medium px-3 sm:px-4 py-1.5 rounded-md hover:bg-moss-dark disabled:opacity-50 transition-all duration-150 select-none sm:min-w-[170px] whitespace-nowrap shrink-0"
+            >
+              {/* Smooth Delivery Fill & Truck Drive Animation */}
+              {holdingProgress > 0 && (
+                <div
+                  className="absolute left-0 top-0 bottom-0 bg-moss-dark transition-all ease-out duration-75 flex items-center justify-end pr-1 z-0 shadow-inner"
+                  style={{ width: `${holdingProgress}%` }}
+                >
+                  <div className="animate-pulse flex items-center">
+                    <Truck size={15} className="text-amber-300 drop-shadow-sm" />
                   </div>
+                </div>
+              )}
+              <span className="relative z-10 flex items-center gap-1.5 pointer-events-none">
+                {bulkMarking ? (
+                  <>
+                    <Loader2 size={14} className="animate-spin" /> Updating orders…
+                  </>
+                ) : holdingProgress > 0 ? (
+                  <>
+                    Moving to Transit…
+                  </>
+                ) : (
+                  <>
+                    <PackageCheck size={14} /> Mark {selectedIds.size} as Packed
+                  </>
                 )}
-                <span className="relative z-10 flex items-center gap-1.5 pointer-events-none">
-                  {bulkMarking ? (
-                    <>
-                      <Loader2 size={14} className="animate-spin" /> Updating orders…
-                    </>
-                  ) : holdingProgress > 0 ? (
-                    <>
-                      Moving to Transit…
-                    </>
-                  ) : (
-                    <>
-                      <PackageCheck size={14} /> Mark {selectedIds.size} as Packed
-                    </>
-                  )}
-                </span>
-              </button>
-            </>
+              </span>
+            </button>
           )}
         </div>
       )}
-
       {loading && <p className="text-sm text-muted">Loading pending orders…</p>}
 
       {loadError && (

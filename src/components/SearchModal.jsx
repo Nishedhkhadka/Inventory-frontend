@@ -112,7 +112,8 @@ export default function SearchModal({ open, onClose, onNavigate }) {
   const inputRef = useRef(null);
   const cacheRef = useRef(new Map());
   const inFlightRef = useRef(new Map());
-  const activeQueryKeyRef = useRef("");
+  const 
+  activeQueryKeyRef = useRef("");
 
   useEffect(() => {
     if (open) {
@@ -213,8 +214,8 @@ export default function SearchModal({ open, onClose, onNavigate }) {
 
   if (!open) return null;
 
-  const go = (view, term) => {
-    onNavigate(view, term);
+  const go = (view, term, selectedItem) => {
+    onNavigate(view, term, selectedItem);
     onClose();
   };
 
@@ -267,7 +268,7 @@ export default function SearchModal({ open, onClose, onNavigate }) {
                   title={p.name}
                   subtitle={`${p.sku || "No SKU"} · ${p.currentStock} in stock`}
                   trailing={formatMoney(p.retailPrice)}
-                  onClick={() => go("inventory", p.name)}
+                  onClick={() => go("inventory", p.name, p)}
                 />
               ))}
             </ResultGroup>
@@ -312,7 +313,7 @@ export default function SearchModal({ open, onClose, onNavigate }) {
                     }
                     subtitle={subtitleText}
                     trailing={formatMoney(s.grandTotal ?? s.lineTotal)}
-                    onClick={() => go("sales", s.billNo || q.trim())}
+                    onClick={() => go("sales", s.orderId || s.billNo || q.trim(), s)}
                   />
                 );
               })}
@@ -329,7 +330,7 @@ export default function SearchModal({ open, onClose, onNavigate }) {
                     p.tags?.length ? ` · ${p.tags.join(", ")}` : ""
                   }`}
                   trailing={formatMoney(p.cost)}
-                  onClick={() => go("expenses", q.trim())}
+                  onClick={() => go("expenses", q.trim(), p)}
                 />
               ))}
             </ResultGroup>
@@ -345,7 +346,7 @@ export default function SearchModal({ open, onClose, onNavigate }) {
                     key={c._id}
                     title={c.name}
                     subtitle={contactDetails || "No contact info"}
-                    onClick={() => go("contacts", c.name)}
+                    onClick={() => go("contacts", c.name, c)}
                   />
                 );
               })}
@@ -391,3 +392,7 @@ function ResultRow({ title, subtitle, trailing, onClick }) {
     </button>
   );
 }
+
+
+
+

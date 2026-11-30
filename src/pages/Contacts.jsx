@@ -32,14 +32,18 @@ const normalizeRows = (rows) =>
     ? rows.filter((row) => row && isValidContactId(row._id ?? row.id))
     : [];
 
-export default function Contacts() {
+export default function Contacts({ initialSearch, selectedSearchResult }) {
   const [contacts, setContacts] = useState([]);
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useState(initialSearch || "");
   const [category, setCategory] = useState("");
   const [showForm, setShowForm] = useState(false);
   const [editingId, setEditingId] = useState(null);
   const [saving, setSaving] = useState(false);
   const [form, setForm] = useState(EMPTY_FORM);
+
+  useEffect(() => {
+    setSearch(initialSearch || "");
+  }, [initialSearch]);
 
   const load = useCallback(async () => {
     const rows = await fetchContacts({ search, category });
@@ -52,23 +56,33 @@ export default function Contacts() {
 
   // Client-side filtering fallback to ensure search and category work smoothly
   const filteredContacts = useMemo(() => {
-    return contacts.filter((item) => {
-      const query = search.trim().toLowerCase();
-      const matchesSearch =
-        !query ||
-        item.name?.toLowerCase().includes(query) ||
-        item.company?.toLowerCase().includes(query) ||
-        item.phone?.toLowerCase().includes(query) ||
-        item.email?.toLowerCase().includes(query) ||
-        item.address?.toLowerCase().includes(query) ||
-        item.notes?.toLowerCase().includes(query);
+    const selectedId = selectedSearchResult?._id ?? selectedSearchResult?.id;
+    return contacts
+      .filter((item) => {
+        const query = search.trim().toLowerCase();
+        const matchesSearch =
+          !query ||
+          item.name?.toLowerCase().includes(query) ||
+          item.company?.toLowerCase().includes(query) ||
+          item.phone?.toLowerCase().includes(query) ||
+          item.email?.toLowerCase().includes(query) ||
+          item.address?.toLowerCase().includes(query) ||
+          item.notes?.toLowerCase().includes(query);
 
-      const matchesCategory =
-        !category || (item.category || "Supplier") === category;
+        const matchesCategory =
+          !category || (item.category || "Supplier") === category;
 
-      return matchesSearch && matchesCategory;
-    });
-  }, [contacts, search, category]);
+        return matchesSearch && matchesCategory;
+      })
+      .sort((a, b) => {
+        if (!selectedId) return 0;
+        const aId = a._id ?? a.id;
+        const bId = b._id ?? b.id;
+        if (aId === selectedId && bId !== selectedId) return -1;
+        if (aId !== selectedId && bId === selectedId) return 1;
+        return 0;
+      });
+  }, [contacts, search, category, selectedSearchResult]);
 
   const resetForm = () => {
     setForm(EMPTY_FORM);

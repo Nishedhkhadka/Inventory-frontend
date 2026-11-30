@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Sparkles } from "lucide-react";
+import { Sparkles, Sun, Sunset, MoonStar } from "lucide-react";
 import { fetchPendingPackaging } from "../api/packaging";
 import { fetchProducts } from "../api/products";
 import { fetchSummary } from "../api/analytics";
@@ -7,7 +7,8 @@ import { fetchSales } from "../api/sales";
 import { groupPendingPackages } from "../utils/packaging";
 
 const REFRESH_MS = 60000;
-const ROTATE_MS = 9000; // Increased rotation time for comfortable reading
+const ROTATE_MS = 9000;
+const GREETING_MS = 3500;
 
 function todayStr() {
   return new Date().toISOString().slice(0, 10);
@@ -28,11 +29,63 @@ function startOfMonthStr() {
   return date.toISOString().slice(0, 10);
 }
 
-export default function StatusPulse({ onNavigate }) {
+function getTimeOfDayGreeting(username) {
+  const hour = new Date().getHours();
+  const displayName = username ? `, ${username}` : "";
+
+  if (hour >= 5 && hour < 12) {
+    return {
+      text: `Good morning${displayName}`,
+      period: "morning",
+    };
+  }
+  if (hour >= 12 && hour < 17) {
+    return {
+      text: `Good afternoon${displayName}`,
+      period: "afternoon",
+    };
+  }
+  if (hour >= 17 && hour < 21) {
+    return {
+      text: `Good evening${displayName}`,
+      period: "evening",
+    };
+  }
+  return {
+    text: `Good night${displayName}`,
+    period: "night",
+  };
+}
+
+export default function StatusPulse({ onNavigate, username }) {
   const [insights, setInsights] = useState([]);
   const [attention, setAttention] = useState(false);
   const [index, setIndex] = useState(0);
   const [animating, setAnimating] = useState(false);
+  const [greetingElapsed, setGreetingElapsed] = useState(false);
+  const [greetingDone, setGreetingDone] = useState(false);
+  const [greeting] = useState(() => getTimeOfDayGreeting(username));
+
+  // 1. Mark minimum greeting duration complete
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setGreetingElapsed(true);
+    }, GREETING_MS);
+    return () => clearTimeout(timer);
+  }, []);
+
+  // 2. Only transition out of greeting once BOTH timer elapsed AND insights are ready (prevents any blank gap)
+  useEffect(() => {
+    if (!greetingElapsed || insights.length === 0 || greetingDone) return;
+
+    setAnimating(true);
+    const fadeTimer = setTimeout(() => {
+      setGreetingDone(true);
+      setAnimating(false);
+    }, 220);
+
+    return () => clearTimeout(fadeTimer);
+  }, [greetingElapsed, insights.length, greetingDone]);
 
   useEffect(() => {
     let cancelled = false;
@@ -98,6 +151,7 @@ export default function StatusPulse({ onNavigate }) {
                 text: `${staleTransitCount} order${staleTransitCount === 1 ? "" : "s"} still in transit since 7+ days`,
                 urgent: true,
                 target: "sales",
+                navState: { status: "Transit" },
               });
             }
 
@@ -106,12 +160,15 @@ export default function StatusPulse({ onNavigate }) {
                 text: `${lowStock.length} item${lowStock.length === 1 ? "" : "s"} running low on stock`,
                 urgent: true,
                 target: "inventory",
+                navState: { lowStockOnly: true },
               });
             }
 
             if (topWeekProduct && topWeekProduct.unitsSold > 0) {
               const matchedProd = (allProducts || []).find(
-                (p) => p._id === topWeekProduct.productId || p.name === topWeekProduct.name
+                (p) =>
+                  p._id === topWeekProduct.productId ||
+                  p.name === topWeekProduct.name,
               );
               if (matchedProd) {
                 const currentStock = Number(matchedProd.currentStock) || 0;
@@ -123,6 +180,9 @@ export default function StatusPulse({ onNavigate }) {
                       text: `Fast mover alert: ${topWeekProduct.name} has ~${daysRemaining} day${daysRemaining === 1 ? "" : "s"} of stock left`,
                       urgent: true,
                       target: "inventory",
+                      navState: {
+                        search: matchedProd.name || topWeekProduct.name,
+                      },
                     });
                   }
                 }
@@ -130,10 +190,15 @@ export default function StatusPulse({ onNavigate }) {
             }
 
             const soldProductIds = new Set(
-              (thirtyDaySummary?.productPerformance || []).map((p) => p.productId || p.name)
+              (thirtyDaySummary?.productPerformance || []).map(
+                (p) => p.productId || p.name,
+              ),
             );
             const slowMovers = (allProducts || []).filter(
-              (p) => (Number(p.currentStock) || 0) > 0 && !soldProductIds.has(p._id) && !soldProductIds.has(p.name)
+              (p) =>
+                (Number(p.currentStock) || 0) > 0 &&
+                !soldProductIds.has(p._id) &&
+                !soldProductIds.has(p.name),
             );
             if (slowMovers.length > 0) {
               items.push({
@@ -162,6 +227,7 @@ export default function StatusPulse({ onNavigate }) {
                 text: `${returnedThisMonth} returned ${returnedThisMonth === 1 ? "product" : "products"} this month`,
                 urgent: false,
                 target: "sales",
+                navState: { status: "Returned" },
               });
             }
             if (items.length === 0) {
@@ -178,7 +244,15 @@ export default function StatusPulse({ onNavigate }) {
           },
         )
         .catch(() => {
-          if (!cancelled) setInsights([]);
+          if (!cancelled) {
+            setInsights([
+              {
+                text: "All caught up — nothing urgent right now",
+                urgent: false,
+                target: null,
+              },
+            ]);
+          }
         });
     };
 
@@ -191,24 +265,58 @@ export default function StatusPulse({ onNavigate }) {
   }, []);
 
   useEffect(() => {
-    if (insights.length < 2) return;
+    if (!greetingDone || insights.length < 2) return;
     const rotateTimer = setInterval(() => {
       setAnimating(true);
       setTimeout(() => {
         setIndex((i) => (i + 1) % insights.length);
         setAnimating(false);
-      }, 250);
+      }, 220);
     }, ROTATE_MS);
     return () => clearInterval(rotateTimer);
-  }, [insights.length]);
+  }, [greetingDone, insights.length]);
 
-  if (insights.length === 0) return null;
-  const current = insights[index];
+  const showGreeting = !greetingDone;
+
+  const current = showGreeting
+    ? { text: greeting.text, urgent: false, target: null, navState: null }
+    : insights[index] || {
+        text: "All caught up — nothing urgent right now",
+        urgent: false,
+        target: null,
+      };
 
   const handleClick = () => {
     if (current?.target && onNavigate) {
-      onNavigate(current.target);
+      onNavigate(current.target, null, current.navState);
     }
+  };
+
+  const renderLeadingIcon = () => {
+    if (!showGreeting) {
+      return <Sparkles size={11} className="shrink-0 mb-0.5" />;
+    }
+
+    if (greeting.period === "morning") {
+      return (
+        <Sun
+          size={12}
+          className="shrink-0 text-amber-500 animate-spin"
+          style={{ animationDuration: "10s" }}
+        />
+      );
+    }
+    if (greeting.period === "afternoon") {
+      return <Sun size={12} className="shrink-0 text-amber-500 animate-pulse" />;
+    }
+    if (greeting.period === "evening") {
+      return (
+        <Sunset size={12} className="shrink-0 text-orange-500 animate-pulse" />
+      );
+    }
+    return (
+      <MoonStar size={12} className="shrink-0 text-indigo-500 animate-pulse" />
+    );
   };
 
   return (
@@ -217,6 +325,20 @@ export default function StatusPulse({ onNavigate }) {
         @keyframes smoothScroll {
           0%, 10% { transform: translateX(0); }
           90%, 100% { transform: translateX(calc(-100% + 110px)); }
+        }
+        @keyframes handWave {
+          0% { transform: rotate(0deg); }
+          15% { transform: rotate(18deg); }
+          30% { transform: rotate(-10deg); }
+          45% { transform: rotate(16deg); }
+          60% { transform: rotate(-6deg); }
+          75% { transform: rotate(12deg); }
+          100% { transform: rotate(0deg); }
+        }
+        .wave-hand {
+          display: inline-block;
+          transform-origin: 70% 70%;
+          animation: handWave 1.6s ease-in-out infinite;
         }
         @media (max-width: 639px) {
           .mobile-scroll-text {
@@ -231,27 +353,32 @@ export default function StatusPulse({ onNavigate }) {
           }
         }
         .apple-transition {
-          transition: opacity 0.25s ease-in-out;
+          transition: opacity 0.22s ease-in-out;
         }
       `}</style>
       <button
         type="button"
         onClick={handleClick}
-        className={`flex items-center gap-1.5 text-xs rounded-full border px-3 py-1 transition-all font-medium shadow-sm cursor-pointer hover:opacity-80 shrink-0 w-[195px] sm:w-auto ${
-          attention
+        className={`flex items-center gap-1.5 text-xs rounded-full border px-3 py-1 transition-all duration-300 font-medium shadow-sm cursor-pointer hover:opacity-80 shrink-0 w-[195px] sm:w-auto ${
+          !showGreeting && attention
             ? " bg-amber-50 text-amber-700 border-amber-200"
             : "border-emerald-500 bg-emerald-50 text-emerald-900"
         }`}
-        title="Click to view details"
+        title={showGreeting ? greeting.text : "Click to view details"}
       >
-        <Sparkles size={11} className="shrink-0 mb-0.5" />
+        {renderLeadingIcon()}
         <span className="mobile-scroll-container sm:max-w-none sm:overflow-visible sm:truncate">
           <span
-            className={`mobile-scroll-text sm:animate-none sm:whitespace-normal sm:truncate inline-block apple-transition ${
+            className={`mobile-scroll-text sm:animate-none sm:whitespace-normal sm:truncate inline-flex items-center gap-1 apple-transition ${
               animating ? "opacity-0" : "opacity-100"
             }`}
           >
-            {current.text}
+            <span>{current.text}</span>
+            {showGreeting && (
+              <span className="wave-hand" aria-hidden="true">
+                👋
+              </span>
+            )}
           </span>
         </span>
       </button>

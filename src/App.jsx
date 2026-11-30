@@ -45,7 +45,7 @@ function AppShell() {
         nextView = "dashboard";
       }
       setView(nextView);
-      setIntent({ term, opts });
+      setIntent({ term, opts: opts || {} });
       setNavCounter((c) => c + 1);
     },
     [isAdmin],
@@ -83,8 +83,7 @@ function AppShell() {
         />
       )}
 
-   
-<main className="flex-1 min-w-0 px-4 sm:px-6 md:px-8 py-5 md:py-8 w-full">
+      <main className="flex-1 min-w-0 px-4 sm:px-6 md:px-8 py-5 md:py-8 w-full">
         <Header
           view={view}
           onNavigate={handleNavigate}
@@ -96,6 +95,7 @@ function AppShell() {
           key={navCounter}
           onNavigate={handleNavigate}
           initialSearch={intent.term}
+          navState={intent.opts}
           openFormOnLoad={intent.opts?.openForm}
         />
       </main>

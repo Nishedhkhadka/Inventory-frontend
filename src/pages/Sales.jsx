@@ -109,7 +109,13 @@ const makeEmptyOrderForm = () => ({
   deliveryCost: "",
 });
 
-export default function Sales({ initialSearch, openFormOnLoad }) {
+export default function Sales({
+  initialSearch,
+  initialStatus,
+  navState,
+  openFormOnLoad,
+  selectedSearchResult,
+}) {
   const [sales, setSales] = useState([]);
   const [fySales, setFySales] = useState([]);
   const [products, setProducts] = useState([]);
@@ -118,7 +124,7 @@ export default function Sales({ initialSearch, openFormOnLoad }) {
   const [returnDeliveryMultiplier, setReturnDeliveryMultiplier] = useState(0.5);
 
   const [search, setSearch] = useState(initialSearch || "");
-  const [status, setStatus] = useState("");
+  const [status, setStatus] = useState(navState?.status ?? initialStatus ?? "");
 
   const [page, setPage] = useState(1);
   const [pages, setPages] = useState(1);
@@ -159,6 +165,19 @@ export default function Sales({ initialSearch, openFormOnLoad }) {
 
   const [bulkStatus, setBulkStatus] = useState("");
   const [bulkUpdating, setBulkUpdating] = useState(false);
+
+  useEffect(() => {
+    setSearch(initialSearch || "");
+    setPage(1);
+  }, [initialSearch]);
+
+  useEffect(() => {
+    const nextStatus = navState?.status ?? initialStatus;
+    if (nextStatus !== undefined) {
+      setStatus(nextStatus || "");
+      setPage(1);
+    }
+  }, [initialStatus, navState]);
 
   // ---------------------------------------------------------
   // LOAD SALES, PRODUCTS & LOCATIONS
@@ -369,6 +388,21 @@ export default function Sales({ initialSearch, openFormOnLoad }) {
         };
       })
       .sort((a, b) => {
+        const selectedId = selectedSearchResult?._id;
+        const selectedOrderBase = selectedSearchResult?.orderId
+          ? baseOrderId(selectedSearchResult.orderId)
+          : "";
+
+        const aIsSelected =
+          Boolean(selectedId && a.lines.some((l) => l._id === selectedId)) ||
+          Boolean(selectedOrderBase && a.key === selectedOrderBase);
+        const bIsSelected =
+          Boolean(selectedId && b.lines.some((l) => l._id === selectedId)) ||
+          Boolean(selectedOrderBase && b.key === selectedOrderBase);
+
+        if (aIsSelected && !bIsSelected) return -1;
+        if (!aIsSelected && bIsSelected) return 1;
+
         const dateA = new Date(a.primary.orderDate || 0).getTime();
         const dateB = new Date(b.primary.orderDate || 0).getTime();
         if (dateB !== dateA) return dateB - dateA;
@@ -377,7 +411,7 @@ export default function Sales({ initialSearch, openFormOnLoad }) {
         const createdB = new Date(b.primary.createdAt || 0).getTime();
         return createdB - createdA;
       });
-  }, [sales]);
+  }, [sales, selectedSearchResult]);
 
   // ---------------------------------------------------------
   // VIEW AUDIT LOGS HANDLER
@@ -2474,3 +2508,4 @@ export default function Sales({ initialSearch, openFormOnLoad }) {
     </div>
   );
 }
+

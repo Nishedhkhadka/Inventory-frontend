@@ -58,14 +58,21 @@ const emptyTransferForm = {
   notes: "",
 };
 
-export default function Inventory({ initialSearch }) {
+export default function Inventory({
+  initialSearch,
+  initialLowStockOnly,
+  navState,
+  selectedSearchResult,
+}) {
   const [products, setProducts] = useState([]);
   const [locations, setLocations] = useState([]);
   const [types, setTypes] = useState(DEFAULT_TYPES);
-  const [search, setSearch] = useState(initialSearch || "");
+  const [search, setSearch] = useState(navState?.search ?? initialSearch ?? "");
   const [type, setType] = useState("");
   const [locationId, setLocationId] = useState("");
-  const [lowStockOnly, setLowStockOnly] = useState(false);
+  const [lowStockOnly, setLowStockOnly] = useState(
+    Boolean(navState?.lowStockOnly ?? initialLowStockOnly ?? false),
+  );
   const [addingType, setAddingType] = useState(false);
   const [newTypeName, setNewTypeName] = useState("");
   const [showForm, setShowForm] = useState(false);
@@ -91,6 +98,21 @@ export default function Inventory({ initialSearch }) {
   const [historyFor, setHistoryFor] = useState(null);
   const [historyLogs, setHistoryLogs] = useState([]);
   const [historyLoading, setHistoryLoading] = useState(false);
+
+  useEffect(() => {
+    setSearch(initialSearch || "");
+  }, [initialSearch]);
+
+  useEffect(() => {
+    const nextSearch = navState?.search ?? initialSearch;
+    if (nextSearch !== undefined) {
+      setSearch(nextSearch || "");
+    }
+    const nextLowStock = navState?.lowStockOnly ?? initialLowStockOnly;
+    if (nextLowStock !== undefined) {
+      setLowStockOnly(Boolean(nextLowStock));
+    }
+  }, [initialSearch, initialLowStockOnly, navState]);
 
   const load = useCallback(() => {
     fetchProducts({
@@ -156,13 +178,21 @@ export default function Inventory({ initialSearch }) {
     return match ? Math.max(0, match.stock || 0) : 0;
   }, []);
 
-  const filteredProducts = products.filter((p) => {
-    if (!locationId) return true;
-    const locStocks = p.locationStocks || [];
-    return locStocks.some(
-      (ls) => ls.location && ls.location.toString() === locationId.toString()
-    );
-  });
+  const filteredProducts = products
+    .filter((p) => {
+      if (!locationId) return true;
+      const locStocks = p.locationStocks || [];
+      return locStocks.some(
+        (ls) => ls.location && ls.location.toString() === locationId.toString()
+      );
+    })
+    .sort((a, b) => {
+      const selectedId = selectedSearchResult?._id;
+      if (!selectedId) return 0;
+      if (a._id === selectedId && b._id !== selectedId) return -1;
+      if (a._id !== selectedId && b._id === selectedId) return 1;
+      return 0;
+    });
 
   const handleCreateLocation = async (e) => {
     e.preventDefault();

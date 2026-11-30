@@ -29,15 +29,58 @@ function todayStr() {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
 
+function getTimeGreeting(date = new Date()) {
+  const hour = date.getHours();
+  if (hour >= 5 && hour < 12) return "Good morning";
+  if (hour >= 12 && hour < 17) return "Good afternoon";
+  if (hour >= 17 && hour < 22) return "Good evening";
+  return "Good night";
+}
+
+function getUserDisplayName(user) {
+  if (!user) return "there";
+  const raw =
+    user.name ||
+    user.fullName ||
+    user.username ||
+    (typeof user.email === "string" ? user.email.split("@")[0] : "");
+  const cleaned = String(raw || "").trim();
+  if (!cleaned) return "there";
+  return cleaned.charAt(0).toUpperCase() + cleaned.slice(1);
+}
+
 // Regular users never see revenue/expense/profit figures — just the
 // operational facts they need day to day. Built entirely from endpoints
 // that don't require admin (packaging + inventory + sales counts), so
 // there's no risk of a stray fetch to the financial endpoints leaking an
 // error state onto their screen.
-function SimpleDashboard({ onNavigate }) {
+function SimpleDashboard({ onNavigate, user }) {
   const [pendingCount, setPendingCount] = useState(null);
   const [lowStockCount, setLowStockCount] = useState(null);
   const [todayOrders, setTodayOrders] = useState(null);
+  const [greeting, setGreeting] = useState(() => getTimeGreeting());
+  const [showGreeting, setShowGreeting] = useState(true);
+  const [greetingVisible, setGreetingVisible] = useState(true);
+
+  useEffect(() => {
+    const interval = setInterval(() => {
+      setGreeting(getTimeGreeting());
+    }, 60000);
+    return () => clearInterval(interval);
+  }, []);
+
+  useEffect(() => {
+    const fadeTimer = setTimeout(() => {
+      setGreetingVisible(false);
+    }, 8000);
+    const removeTimer = setTimeout(() => {
+      setShowGreeting(false);
+    }, 8500);
+    return () => {
+      clearTimeout(fadeTimer);
+      clearTimeout(removeTimer);
+    };
+  }, []);
 
   useEffect(() => {
     const today = todayStr();
@@ -53,10 +96,55 @@ function SimpleDashboard({ onNavigate }) {
     );
   }, []);
 
+  const displayName = getUserDisplayName(user);
+
   return (
     <div className="space-y-6">
+      <style>{`
+        @keyframes zenoWaveHand {
+          0%, 100% { transform: rotate(0deg); }
+          15% { transform: rotate(18deg); }
+          30% { transform: rotate(-12deg); }
+          45% { transform: rotate(16deg); }
+          60% { transform: rotate(-8deg); }
+          75% { transform: rotate(10deg); }
+        }
+        .zeno-wave-hand {
+          display: inline-block;
+          transform-origin: 72% 72%;
+          animation: zenoWaveHand 2.2s ease-in-out infinite;
+        }
+        @media (prefers-reduced-motion: reduce) {
+          .zeno-wave-hand {
+            animation: none;
+          }
+        }
+      `}</style>
+
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
+          {showGreeting && (
+            <div
+              className={`transition-all duration-500 ease-out overflow-hidden ${
+                greetingVisible
+                  ? "opacity-100 translate-y-0 mb-1"
+                  : "opacity-0 -translate-y-1.5 max-h-0 mb-0 pointer-events-none"
+              }`}
+            >
+              <p className="text-lg font-bold text-ink flex items-center gap-1.5">
+                <span>
+                  {greeting}, {displayName}
+                </span>
+                <span
+                  className="zeno-wave-hand text-base select-none"
+                  role="img"
+                  aria-label="Waving hand"
+                >
+                  👋
+                </span>
+              </p>
+            </div>
+          )}
           <h1 className="font-display text-xl sm:text-2xl text-ink">
             Dashboard
           </h1>
@@ -278,10 +366,10 @@ function AdminDashboard({ onNavigate }) {
 }
 
 export default function Dashboard({ onNavigate }) {
-  const { isAdmin } = useAuth();
+  const { isAdmin, user } = useAuth();
   return isAdmin ? (
     <AdminDashboard onNavigate={onNavigate} />
   ) : (
-    <SimpleDashboard onNavigate={onNavigate} />
+    <SimpleDashboard onNavigate={onNavigate} user={user} />
   );
 }
