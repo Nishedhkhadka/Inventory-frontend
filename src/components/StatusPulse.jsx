@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Sparkles, Sun, Sunset, MoonStar } from "lucide-react";
+import { Sparkles } from "lucide-react";
 import { fetchPendingPackaging } from "../api/packaging";
 import { fetchProducts } from "../api/products";
 import { fetchSummary } from "../api/analytics";
@@ -292,33 +292,6 @@ export default function StatusPulse({ onNavigate, username }) {
     }
   };
 
-  const renderLeadingIcon = () => {
-    if (!showGreeting) {
-      return <Sparkles size={11} className="shrink-0 mb-0.5" />;
-    }
-
-    if (greeting.period === "morning") {
-      return (
-        <Sun
-          size={12}
-          className="shrink-0 text-amber-500 animate-spin"
-          style={{ animationDuration: "10s" }}
-        />
-      );
-    }
-    if (greeting.period === "afternoon") {
-      return <Sun size={12} className="shrink-0 text-amber-500 animate-pulse" />;
-    }
-    if (greeting.period === "evening") {
-      return (
-        <Sunset size={12} className="shrink-0 text-orange-500 animate-pulse" />
-      );
-    }
-    return (
-      <MoonStar size={12} className="shrink-0 text-indigo-500 animate-pulse" />
-    );
-  };
-
   return (
     <>
       <style>{`
@@ -366,10 +339,12 @@ export default function StatusPulse({ onNavigate, username }) {
         }`}
         title={showGreeting ? greeting.text : "Click to view details"}
       >
-        {renderLeadingIcon()}
+        {!showGreeting && <Sparkles size={11} className="shrink-0 mb-0.5" />}
         <span className="mobile-scroll-container sm:max-w-none sm:overflow-visible sm:truncate">
           <span
-            className={`mobile-scroll-text sm:animate-none sm:whitespace-normal sm:truncate inline-flex items-center gap-1 apple-transition ${
+            className={`${
+              showGreeting ? "" : "mobile-scroll-text"
+            } sm:animate-none sm:whitespace-normal sm:truncate inline-flex items-center gap-1 apple-transition ${
               animating ? "opacity-0" : "opacity-100"
             }`}
           >
