@@ -328,7 +328,7 @@ export default function Packaging({ onNavigate }) {
         <div>
           <h1 className="font-display text-xl sm:text-2xl text-ink">Packaging verification</h1>
           <p className="text-sm text-muted mt-1">
-            One photo can cover several packages — Zeno matches everyone in it automatically.
+            
           </p>
         </div>
         <button

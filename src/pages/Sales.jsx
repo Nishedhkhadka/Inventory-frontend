@@ -1,4 +1,5 @@
-import { useEffect, useState, useCallback, useMemo } from "react";
+
+import { useEffect, useState, useCallback, useMemo, useRef } from "react";
 
 import {
   fetchSales,
@@ -166,6 +167,10 @@ export default function Sales({
   const [bulkStatus, setBulkStatus] = useState("");
   const [bulkUpdating, setBulkUpdating] = useState(false);
 
+  const innerScrollRef = useRef(null);
+  const desktopTableRef = useRef(null);
+  const didMountPageRef = useRef(false);
+
   useEffect(() => {
     setSearch(initialSearch || "");
     setPage(1);
@@ -178,6 +183,27 @@ export default function Sales({
       setPage(1);
     }
   }, [initialStatus, navState]);
+
+  useEffect(() => {
+    if (!didMountPageRef.current) {
+      didMountPageRef.current = true;
+      return;
+    }
+
+    if (innerScrollRef.current) {
+      innerScrollRef.current.scrollTop = 0;
+    }
+
+    if (desktopTableRef.current) {
+      desktopTableRef.current.scrollTop = 0;
+      const innerTableScroll = desktopTableRef.current.querySelector(
+        ".overflow-y-auto, .overflow-auto",
+      );
+      if (innerTableScroll) {
+        innerTableScroll.scrollTop = 0;
+      }
+    }
+  }, [page]);
 
   // ---------------------------------------------------------
   // LOAD SALES, PRODUCTS & LOCATIONS
@@ -1977,7 +2003,7 @@ export default function Sales({
             className="w-full px-3 py-2 text-sm bg-paper rounded-md border border-line"
           />
 
-          <div className="grid grid-cols-2 gap-2">
+          <div className="grid grid-cols-3 gap-1.5">
             <input
               type="date"
               value={fromDate}
@@ -1985,7 +2011,7 @@ export default function Sales({
                 setFromDate(e.target.value);
                 setPage(1);
               }}
-              className="w-full px-2 py-1.5 text-xs bg-paper rounded-md border border-line"
+              className="min-w-0 w-full px-1.5 py-1.5 text-[11px] bg-paper rounded-md border border-line"
             />
 
             <input
@@ -1995,7 +2021,7 @@ export default function Sales({
                 setToDate(e.target.value);
                 setPage(1);
               }}
-              className="w-full px-2 py-1.5 text-xs bg-paper rounded-md border border-line"
+              className="min-w-0 w-full px-1.5 py-1.5 text-[11px] bg-paper rounded-md border border-line"
             />
 
             <select
@@ -2004,7 +2030,7 @@ export default function Sales({
                 setStatus(e.target.value);
                 setPage(1);
               }}
-              className="col-span-2 w-full px-2 py-1.5 text-xs bg-paper rounded-md border border-line"
+              className="min-w-0 w-full px-1.5 py-1.5 text-[11px] bg-paper rounded-md border border-line"
             >
               <option value="">All Status</option>
               {STATUSES.map((s) => (
@@ -2076,7 +2102,10 @@ export default function Sales({
           </div>
         </div>
 
-        <div className="max-h-[calc(100vh-250px)] overflow-y-auto overflow-x-hidden space-y-1.5 pr-1 overscroll-contain">
+        <div
+          ref={innerScrollRef}
+          className="max-h-[calc(100vh-250px)] overflow-y-auto overflow-x-hidden space-y-1.5 pr-1 overscroll-contain"
+        >
           {groupedSales.map((r) => {
             const delivery = Number(r.deliveryLine?.deliveryFeeCharged) || 0;
             const total = Number(r.lineTotal || 0) + delivery;
@@ -2354,7 +2383,10 @@ export default function Sales({
         </div>
       </div>
 
-      <div className="hidden md:block w-full overflow-x-auto min-w-full">
+      <div
+        ref={desktopTableRef}
+        className="hidden md:block w-full overflow-x-auto min-w-full"
+      >
         <DataTable
           columns={columns}
           rows={groupedSales}
@@ -2508,4 +2540,3 @@ export default function Sales({
     </div>
   );
 }
-

@@ -631,11 +631,7 @@ export default function Inventory({
           <h1 className="font-display text-xl sm:text-2xl text-ink">
             Inventory
           </h1>
-          <p className="text-sm text-muted mt-1">
-            Stock is deducted as soon as a sales order is placed (through
-            Packed, Delivered, and Damaged — restored on Returned) and added
-            once an inventory expense is marked Delivered.
-          </p>
+          
         </div>
         
         <div className="flex items-center gap-2">
@@ -1078,7 +1074,7 @@ export default function Inventory({
                 onChange={(e) => setLowStockOnly(e.target.checked)}
                 className="accent-clay h-3.5 w-3.5"
               />
-              Low stock
+              low stock only
             </label>
           </div>
         </div>

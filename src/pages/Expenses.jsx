@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback, useMemo } from "react";
+import { useEffect, useState, useCallback, useMemo, useRef } from "react";
 import { Plus, Trash2, Pencil, X, FileDown, Calendar, Tag } from "lucide-react";
 import {
   fetchPurchases,
@@ -63,6 +63,31 @@ export default function Expenses({ initialSearch }) {
   const [form, setForm] = useState(makeEmptyForm);
   const [extraColorLines, setExtraColorLines] = useState([]);
   const [saving, setSaving] = useState(false);
+
+  const innerScrollRef = useRef(null);
+  const desktopTableRef = useRef(null);
+  const didMountPageRef = useRef(false);
+
+  useEffect(() => {
+    if (!didMountPageRef.current) {
+      didMountPageRef.current = true;
+      return;
+    }
+
+    if (innerScrollRef.current) {
+      innerScrollRef.current.scrollTop = 0;
+    }
+
+    if (desktopTableRef.current) {
+      desktopTableRef.current.scrollTop = 0;
+      const innerTableScroll = desktopTableRef.current.querySelector(
+        ".overflow-y-auto, .overflow-auto",
+      );
+      if (innerTableScroll) {
+        innerTableScroll.scrollTop = 0;
+      }
+    }
+  }, [page]);
 
   const load = useCallback(() => {
     fetchPurchases({ search, status, category, tag, page, limit: 10 }).then(
@@ -503,10 +528,7 @@ export default function Expenses({ initialSearch }) {
           <h1 className="font-display text-xl sm:text-2xl text-ink">
             Expenses
           </h1>
-          <p className="text-sm text-muted mt-1">
-            Procurement, ad spend, and other costs. An inventory item marked
-            "Delivered" restocks automatically.
-          </p>
+          
         </div>
         <div className="flex items-center gap-2 shrink-0">
           <button
@@ -863,7 +885,10 @@ export default function Expenses({ initialSearch }) {
           <span>{groupedPurchases.length} records</span>
         </div>
 
-        <div className="max-h-[calc(100vh-210px)] overflow-y-auto space-y-1.5 pr-0.5">
+        <div
+          ref={innerScrollRef}
+          className="max-h-[calc(100vh-210px)] overflow-y-auto space-y-1.5 pr-0.5"
+        >
           {groupedPurchases.map((r, idx) => (
             <div
               key={r._id || idx}
@@ -999,7 +1024,10 @@ export default function Expenses({ initialSearch }) {
       </div>
 
       {/* DESKTOP TABLE VIEW */}
-      <div className="hidden md:block w-full overflow-x-auto min-w-full">
+      <div
+        ref={desktopTableRef}
+        className="hidden md:block w-full overflow-x-auto min-w-full"
+      >
         <DataTable
           columns={columns}
           rows={groupedPurchases}
