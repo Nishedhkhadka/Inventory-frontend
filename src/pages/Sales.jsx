@@ -1,4 +1,3 @@
-
 import { useEffect, useState, useCallback, useMemo, useRef } from "react";
 
 import {
@@ -1401,8 +1400,8 @@ export default function Sales({
   ];
 
   return (
-    <div className="space-y-6 px-2 sm:px-4 lg:px-6">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+    <div className="min-h-[calc(100dvh-5rem)] md:min-h-[calc(100dvh-6rem)] flex flex-col gap-3 px-2 sm:px-4 lg:px-6">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 shrink-0">
         <div>
           <h1 className="font-display text-xl sm:text-2xl text-ink">
             Sales orders
@@ -1445,7 +1444,7 @@ export default function Sales({
         <form
           onSubmit={handleSubmit}
           onKeyDown={focusNextOnEnter}
-          className="bg-card border border-line rounded-lg p-5 space-y-4 w-full"
+          className="bg-card border border-line rounded-lg p-5 space-y-4 w-full shrink-0  overflow-y-auto"
         >
           <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-5 gap-3">
             <input
@@ -1604,7 +1603,7 @@ export default function Sales({
                       billNo: e.target.value.toUpperCase(),
                     }))
                   }
-                  className="w-1/5 px-3 py-2 text-sm bg-paper rounded-md border border-line focus:outline-none focus:border-moss"
+                  className="w-36 sm:w-1/5 px-3 py-2 text-sm bg-paper rounded-md border border-line focus:outline-none focus:border-moss"
                   autoComplete="off"
                 />
                 {duplicateBillExists && (
@@ -2004,41 +2003,52 @@ export default function Sales({
           />
 
           <div className="grid grid-cols-3 gap-1.5">
-            <input
-              type="date"
-              value={fromDate}
-              onChange={(e) => {
-                setFromDate(e.target.value);
-                setPage(1);
-              }}
-              className="min-w-0 w-full px-1.5 py-1.5 text-[11px] bg-paper rounded-md border border-line"
-            />
+            <label className="min-w-0 flex flex-col gap-0.5 text-[10px] font-medium text-muted">
+          
+              <input
+                type="date"
+                value={fromDate}
+                onChange={(e) => {
+                  setFromDate(e.target.value);
+                  setPage(1);
+                }}
+                aria-label="From date"
+                className="min-w-0 w-full px-1.5 py-1.5 text-[11px] bg-paper rounded-md border border-line text-ink"
+              />
+            </label>
 
-            <input
-              type="date"
-              value={toDate}
-              onChange={(e) => {
-                setToDate(e.target.value);
-                setPage(1);
-              }}
-              className="min-w-0 w-full px-1.5 py-1.5 text-[11px] bg-paper rounded-md border border-line"
-            />
+            <label className="min-w-0 flex flex-col gap-0.5 text-[10px] font-medium text-muted">
+             
+              <input
+                type="date"
+                value={toDate}
+                onChange={(e) => {
+                  setToDate(e.target.value);
+                  setPage(1);
+                }}
+                aria-label="To date"
+                className="min-w-0 w-full px-1.5 py-1.5 text-[11px] bg-paper rounded-md border border-line text-ink"
+              />
+            </label>
 
-            <select
-              value={status}
-              onChange={(e) => {
-                setStatus(e.target.value);
-                setPage(1);
-              }}
-              className="min-w-0 w-full px-1.5 py-1.5 text-[11px] bg-paper rounded-md border border-line"
-            >
-              <option value="">All Status</option>
-              {STATUSES.map((s) => (
-                <option key={s} value={s}>
-                  {s}
-                </option>
-              ))}
-            </select>
+            <label className="min-w-0 flex flex-col gap-0.5 text-[10px] font-medium text-muted">
+         
+              <select
+                value={status}
+                onChange={(e) => {
+                  setStatus(e.target.value);
+                  setPage(1);
+                }}
+                className="min-w-0 w-full px-1.5 py-1.5 text-[11px] bg-paper rounded-md border border-line text-ink"
+              >
+                <option value="">All Status</option>
+                {STATUSES.map((s) => (
+                  <option key={s} value={s}>
+                    {s}
+                  </option>
+                ))}
+              </select>
+            </label>
           </div>
         </div>
 
@@ -2104,7 +2114,7 @@ export default function Sales({
 
         <div
           ref={innerScrollRef}
-          className="max-h-[calc(100vh-250px)] overflow-y-auto overflow-x-hidden space-y-1.5 pr-1 overscroll-contain"
+          className="max-h-[calc(100dvh-290px)] overflow-y-auto overflow-x-hidden space-y-1.5 pr-1 overscroll-contain"
         >
           {groupedSales.map((r) => {
             const delivery = Number(r.deliveryLine?.deliveryFeeCharged) || 0;
@@ -2356,36 +2366,38 @@ export default function Sales({
               No sales orders match your filters.
             </div>
           )}
-        </div>
 
-        <div className="flex items-center justify-between pt-1">
-          <button
-            type="button"
-            disabled={page <= 1}
-            onClick={() => setPage((p) => Math.max(1, p - 1))}
-            className="px-3 py-1.5 text-xs rounded-md border border-line bg-paper disabled:opacity-40"
-          >
-            Previous
-          </button>
+          {groupedSales.length > 0 && (
+            <div className="flex items-center justify-between pt-2 pb-1">
+              <button
+                type="button"
+                disabled={page <= 1}
+                onClick={() => setPage((p) => Math.max(1, p - 1))}
+                className="px-3 py-1.5 text-xs rounded-md border border-line bg-paper disabled:opacity-40"
+              >
+                Previous
+              </button>
 
-          <span className="text-[10px] text-muted">
-            Page {page} of {pages || 1}
-          </span>
+              <span className="text-[10px] text-muted">
+                Page {page} of {pages || 1}
+              </span>
 
-          <button
-            type="button"
-            disabled={page >= pages}
-            onClick={() => setPage((p) => Math.min(pages, p + 1))}
-            className="px-3 py-1.5 text-xs rounded-md border border-line bg-paper disabled:opacity-40"
-          >
-            Next
-          </button>
+              <button
+                type="button"
+                disabled={page >= pages}
+                onClick={() => setPage((p) => Math.min(pages, p + 1))}
+                className="px-3 py-1.5 text-xs rounded-md border border-line bg-paper disabled:opacity-40"
+              >
+                Next
+              </button>
+            </div>
+          )}
         </div>
       </div>
 
       <div
         ref={desktopTableRef}
-        className="hidden md:block w-full overflow-x-auto min-w-full"
+        className="hidden md:block w-full overflow-x-auto min-w-full overscroll-contain"
       >
         <DataTable
           columns={columns}
@@ -2437,25 +2449,33 @@ export default function Sales({
                 </div>
               )}
 
-              <input
-                type="date"
-                value={fromDate}
-                onChange={(e) => {
-                  setFromDate(e.target.value);
-                  setPage(1);
-                }}
-                className="text-sm bg-paper rounded-md border border-line px-3 py-1.5"
-              />
+              <label className="flex items-center gap-1.5 text-xs text-muted">
+                
+                <input
+                  type="date"
+                  value={fromDate}
+                  onChange={(e) => {
+                    setFromDate(e.target.value);
+                    setPage(1);
+                  }}
+                  aria-label="From date"
+                  className="text-sm bg-paper rounded-md border border-line px-3 py-1.5 text-ink"
+                />
+              </label>
 
-              <input
-                type="date"
-                value={toDate}
-                onChange={(e) => {
-                  setToDate(e.target.value);
-                  setPage(1);
-                }}
-                className="text-sm bg-paper rounded-md border border-line px-3 py-1.5"
-              />
+              <label className="flex items-center gap-1.5 text-xs text-muted">
+               
+                <input
+                  type="date"
+                  value={toDate}
+                  onChange={(e) => {
+                    setToDate(e.target.value);
+                    setPage(1);
+                  }}
+                  aria-label="To date"
+                  className="text-sm bg-paper rounded-md border border-line px-3 py-1.5 text-ink"
+                />
+              </label>
 
               <select
                 value={status}
