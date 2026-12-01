@@ -1,5 +1,6 @@
 import { Search, Plus, Menu } from "lucide-react";
 import StatusPulse from "./StatusPulse";
+import { useAuth } from "../context/AuthContext";
 
 const TITLES = {
   dashboard: "",
@@ -13,6 +14,8 @@ const TITLES = {
 };
 
 export default function Header({ view, onNavigate, onOpenSearch, onOpenMenu }) {
+  const { isAdmin } = useAuth();
+
   return (
     <div className="flex items-center justify-between mb-6 gap-2">
       <div className="flex items-center gap-2 min-w-0">
@@ -24,7 +27,7 @@ export default function Header({ view, onNavigate, onOpenSearch, onOpenMenu }) {
           <Menu size={20} />
         </button>
         <p className="text-xs text-muted uppercase tracking-wide truncate">{TITLES[view] || ""}</p>
-        <StatusPulse onNavigate={onNavigate} />
+        {isAdmin && <StatusPulse onNavigate={onNavigate} />}
       </div>
 
       <div className="flex items-center gap-2 shrink-0">
