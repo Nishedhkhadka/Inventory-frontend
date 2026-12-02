@@ -154,12 +154,13 @@ export default function Sidebar({
         </div>
       </aside>
 
-      {/* MOBILE "MORE" LIQUID GLASS POPOVER (NO DARK BACKDROP) */}
+      {/* MOBILE "MORE" LIQUID GLASS POPOVER (ANCHORED ABOVE FIXED BOTTOM BAR) */}
       {moreOpen && (
-        <div
-          className="md:hidden fixed inset-0 z-50 flex items-end p-3 pb-[calc(1.25rem+env(safe-area-inset-bottom))]"
-          onClick={() => setMoreOpen(false)}
-        >
+        <div className="md:hidden fixed inset-0 z-50 pointer-events-none">
+          <div
+            className="fixed inset-0 pointer-events-auto"
+            onClick={() => setMoreOpen(false)}
+          />
           <div
             style={{
               background: "rgba(255, 255, 255, 0.45)",
@@ -169,7 +170,7 @@ export default function Sidebar({
               boxShadow:
                 "0 2px 0 0 rgba(255, 255, 255, 0.80) inset, 0 -1px 0 0 rgba(0, 0, 0, 0.06) inset, 0 8px 32px rgba(0, 0, 0, 0.12)",
             }}
-            className="w-full rounded-[24px] p-4 space-y-3 text-ink"
+            className="pointer-events-auto fixed inset-x-3 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] rounded-[24px] p-4 space-y-3 text-ink"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between pb-2 border-b border-black/10">
@@ -265,7 +266,7 @@ export default function Sidebar({
         </div>
       )}
 
-      {/* FLOATING LIQUID GLASS MOBILE BOTTOM NAVIGATION BAR */}
+      {/* FIXED MOBILE BOTTOM NAVIGATION BAR */}
       <nav
         aria-label="Mobile bottom navigation"
         style={{
@@ -276,7 +277,7 @@ export default function Sidebar({
           boxShadow:
             "0 2px 0 0 rgba(255, 255, 255, 0.80) inset, 0 -1px 0 0 rgba(0, 0, 0, 0.06) inset, 0 8px 32px rgba(0, 0, 0, 0.12)",
         }}
-        className="md:hidden fixed bottom-3 inset-x-3 z-40 rounded-full px-1.5 py-1 mb-[env(safe-area-inset-bottom)]"
+        className="md:hidden fixed inset-x-3 bottom-[calc(0.75rem+env(safe-area-inset-bottom))] z-40 rounded-full px-1.5 py-1"
       >
         <div className="grid grid-cols-5 h-12">
           {mobilePrimaryItems.map(({ key, icon: Icon }) => {
