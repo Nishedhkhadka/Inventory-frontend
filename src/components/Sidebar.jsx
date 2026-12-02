@@ -25,6 +25,19 @@ const STANDARD_NAV_ITEMS = [
   { key: "import", label: "Import data", icon: UploadCloud },
 ];
 
+function triggerHaptic(pattern = 10) {
+  try {
+    if (
+      typeof navigator !== "undefined" &&
+      typeof navigator.vibrate === "function"
+    ) {
+      navigator.vibrate(pattern);
+    }
+  } catch {
+    // Ignore unsupported browsers or blocked vibration calls
+  }
+}
+
 export default function Sidebar({
   active,
   onNavigate,
@@ -65,6 +78,7 @@ export default function Sidebar({
   const isMoreActive = mobileMoreItems.some((item) => item.key === active);
 
   const handleSelectRoute = (key) => {
+    triggerHaptic(10);
     onNavigate(key);
     setMoreOpen(false);
     onClose?.();
@@ -159,7 +173,10 @@ export default function Sidebar({
               </span>
               <button
                 type="button"
-                onClick={() => setMoreOpen(false)}
+                onClick={() => {
+                  triggerHaptic(8);
+                  setMoreOpen(false);
+                }}
                 className="text-muted hover:text-ink p-1"
                 aria-label="Close more menu"
               >
@@ -210,6 +227,7 @@ export default function Sidebar({
                   <button
                     type="button"
                     onClick={() => {
+                      triggerHaptic(12);
                       setMoreOpen(false);
                       onLogout();
                     }}
@@ -228,7 +246,7 @@ export default function Sidebar({
       {/* MOBILE BOTTOM NAVIGATION BAR */}
       <nav
         aria-label="Mobile bottom navigation"
-        className="md:hidden fixed bottom-0 inset-x-0 z-40 border-t border-line rounded-t-2xl bg-card/95 backdrop-blur-md pb-[env(safe-area-inset-bottom)]"
+        className="md:hidden fixed bottom-0 inset-x-0 z-40 border-t border-line bg-card/95 backdrop-blur-md pb-[env(safe-area-inset-bottom)]"
       >
         <div className="grid grid-cols-5 h-14">
           {mobilePrimaryItems.map(({ key, icon: Icon }) => {
@@ -265,7 +283,10 @@ export default function Sidebar({
 
           <button
             type="button"
-            onClick={() => setMoreOpen((prev) => !prev)}
+            onClick={() => {
+              triggerHaptic(10);
+              setMoreOpen((prev) => !prev);
+            }}
             className={`flex flex-col items-center justify-center gap-0.5 text-[11px] transition-colors ${
               moreOpen || isMoreActive
                 ? "text-moss-dark font-semibold"
