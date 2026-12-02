@@ -1,6 +1,6 @@
 import {
-  Home,
-  PlusCircle,
+  LayoutGrid,
+  Receipt,
   Wallet,
   UploadCloud,
   PackageCheck,
@@ -17,8 +17,8 @@ import { DEFAULT_BUSINESS_PROFILE, getBusinessProfile } from "../utils/billing";
 const PRIMARY_MOBILE_KEYS = ["dashboard", "sales", "packaging", "inventory"];
 
 const STANDARD_NAV_ITEMS = [
-  { key: "dashboard", label: "Dashboard", icon: Home },
-  { key: "sales", label: "Sales orders", icon: PlusCircle },
+  { key: "dashboard", label: "Dashboard", icon: LayoutGrid },
+  { key: "sales", label: "Sales orders", icon: Receipt },
   { key: "packaging", label: "Packaging", icon: PackageCheck },
   { key: "inventory", label: "Inventory", icon: Warehouse },
   { key: "contacts", label: "Contacts", icon: Building2 },
@@ -56,8 +56,8 @@ export default function Sidebar({
 
   const items = isAdmin
     ? [
-        { key: "dashboard", label: "Dashboard", icon: Home },
-        { key: "sales", label: "Sales orders", icon: PlusCircle },
+        { key: "dashboard", label: "Dashboard", icon: LayoutGrid },
+        { key: "sales", label: "Sales orders", icon: Receipt },
         { key: "packaging", label: "Packaging", icon: PackageCheck },
         { key: "expenses", label: "Expenses", icon: Wallet },
         { key: "inventory", label: "Inventory", icon: Warehouse },
@@ -154,33 +154,33 @@ export default function Sidebar({
         </div>
       </aside>
 
-      {/* MOBILE "MORE" LIQUID GLASS DRAWER / POPOVER */}
+      {/* MOBILE "MORE" LIQUID GLASS POPOVER (NO DARK BACKDROP) */}
       {moreOpen && (
         <div
-          className="md:hidden fixed inset-0 z-50 bg-black/35 backdrop-blur-xs flex items-end p-3"
+          className="md:hidden fixed inset-0 z-50 flex items-end p-3 pb-[calc(1.25rem+env(safe-area-inset-bottom))]"
           onClick={() => setMoreOpen(false)}
         >
           <div
             style={{
-              background: "rgba(255, 255, 255, 0.14)",
-              backdropFilter: "blur(28px) saturate(200%)",
-              WebkitBackdropFilter: "blur(28px) saturate(200%)",
-              border: "1px solid rgba(255, 255, 255, 0.24)",
+              background: "rgba(255, 255, 255, 0.45)",
+              backdropFilter: "blur(24px) saturate(200%)",
+              WebkitBackdropFilter: "blur(24px) saturate(200%)",
+              border: "1px solid rgba(255, 255, 255, 0.60)",
               boxShadow:
-                "0 2px 0 0 rgba(255, 255, 255, 0.45) inset, 0 -1px 0 0 rgba(0, 0, 0, 0.08) inset, 0 20px 50px rgba(0, 0, 0, 0.35)",
+                "0 2px 0 0 rgba(255, 255, 255, 0.80) inset, 0 -1px 0 0 rgba(0, 0, 0, 0.06) inset, 0 8px 32px rgba(0, 0, 0, 0.12)",
             }}
-            className="w-full rounded-[24px] p-4 pb-5 space-y-3 text-ink"
+            className="w-full rounded-[24px] p-4 space-y-3 text-ink"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between pb-2 border-b border-white/15">
-              <span className="text-xs font-medium uppercase tracking-wide text-ink/70">
+            <div className="flex items-center justify-between pb-2 border-b border-black/10">
+              <span className="text-xs font-medium uppercase tracking-wide text-ink/60">
                 More options
               </span>
               <button
                 type="button"
                 onPointerDown={() => triggerHaptic(20)}
                 onClick={() => setMoreOpen(false)}
-                className="text-ink/70 hover:text-ink p-1 active:scale-95 transition-transform"
+                className="text-ink/60 hover:text-ink p-1 active:scale-95 transition-transform"
                 aria-label="Close more menu"
               >
                 <X size={16} strokeWidth={1.75} />
@@ -198,22 +198,22 @@ export default function Sidebar({
                     onClick={() => handleSelectRoute(key)}
                     style={{
                       background: isActive
-                        ? "rgba(255, 255, 255, 0.26)"
-                        : "rgba(255, 255, 255, 0.10)",
+                        ? "rgba(255, 255, 255, 0.65)"
+                        : "rgba(255, 255, 255, 0.25)",
                       borderColor: isActive
-                        ? "rgba(255, 255, 255, 0.45)"
-                        : "rgba(255, 255, 255, 0.18)",
-                      boxShadow: "0 1px 0 0 rgba(255, 255, 255, 0.25) inset",
+                        ? "rgba(255, 255, 255, 0.85)"
+                        : "rgba(255, 255, 255, 0.45)",
+                      boxShadow: "0 1px 0 0 rgba(255, 255, 255, 0.75) inset",
                     }}
                     className={`flex items-center gap-2.5 px-3 py-2.5 rounded-2xl text-sm border text-left active:scale-[0.98] transition-all ${
                       isActive
                         ? "text-ink font-semibold"
-                        : "text-ink/85 hover:text-ink"
+                        : "text-ink/75 hover:text-ink"
                     }`}
                   >
                     <Icon
                       size={17}
-                      strokeWidth={1.75}
+                      strokeWidth={isActive ? 2 : 1.75}
                       className="shrink-0 text-current"
                     />
                     <span className="truncate">{label}</span>
@@ -223,18 +223,18 @@ export default function Sidebar({
             </div>
 
             {username && (
-              <div className="pt-3 border-t border-white/15 flex items-center justify-between gap-2">
+              <div className="pt-3 border-t border-black/10 flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2.5 min-w-0">
                   <img
                     src={profile.logoUrl || DEFAULT_BUSINESS_PROFILE.logoUrl}
                     alt="Business logo"
-                    className="w-7 h-7 rounded-md object-cover border border-white/25 shrink-0"
+                    className="w-7 h-7 rounded-md object-cover border border-white/60 shrink-0"
                   />
                   <div className="min-w-0">
                     <p className="text-xs font-medium text-ink truncate">
                       {username}
                     </p>
-                    <p className="text-[11px] text-ink/65 capitalize">
+                    <p className="text-[11px] text-ink/60 capitalize">
                       {isAdmin ? "admin" : "user"}
                     </p>
                   </div>
@@ -249,9 +249,9 @@ export default function Sidebar({
                       onLogout();
                     }}
                     style={{
-                      background: "rgba(255, 255, 255, 0.12)",
-                      borderColor: "rgba(255, 255, 255, 0.24)",
-                      boxShadow: "0 1px 0 0 rgba(255, 255, 255, 0.25) inset",
+                      background: "rgba(255, 255, 255, 0.35)",
+                      borderColor: "rgba(255, 255, 255, 0.60)",
+                      boxShadow: "0 1px 0 0 rgba(255, 255, 255, 0.75) inset",
                     }}
                     className="flex items-center gap-1.5 text-xs text-clay px-2.5 py-1.5 rounded-full border shrink-0 active:scale-95 transition-transform"
                   >
@@ -269,12 +269,12 @@ export default function Sidebar({
       <nav
         aria-label="Mobile bottom navigation"
         style={{
-          background: "rgba(255, 255, 255, 0.14)",
+          background: "rgba(255, 255, 255, 0.45)",
           backdropFilter: "blur(24px) saturate(200%)",
           WebkitBackdropFilter: "blur(24px) saturate(200%)",
-          border: "1px solid rgba(255, 255, 255, 0.26)",
+          border: "1px solid rgba(255, 255, 255, 0.60)",
           boxShadow:
-            "0 2px 0 0 rgba(255, 255, 255, 0.45) inset, 0 -1px 0 0 rgba(0, 0, 0, 0.08) inset, 0 12px 36px rgba(0, 0, 0, 0.25)",
+            "0 2px 0 0 rgba(255, 255, 255, 0.80) inset, 0 -1px 0 0 rgba(0, 0, 0, 0.06) inset, 0 8px 32px rgba(0, 0, 0, 0.12)",
         }}
         className="md:hidden fixed bottom-3 inset-x-3 z-40 rounded-full px-1.5 py-1 mb-[env(safe-area-inset-bottom)]"
       >
@@ -299,9 +299,9 @@ export default function Sidebar({
                 style={
                   isActive
                     ? {
-                        background: "rgba(255, 255, 255, 0.24)",
+                        background: "rgba(255, 255, 255, 0.65)",
                         boxShadow:
-                          "0 1px 0 0 rgba(255, 255, 255, 0.4) inset",
+                          "0 1px 0 0 rgba(255, 255, 255, 0.85) inset",
                       }
                     : undefined
                 }
@@ -328,8 +328,8 @@ export default function Sidebar({
             style={
               moreOpen || isMoreActive
                 ? {
-                    background: "rgba(255, 255, 255, 0.24)",
-                    boxShadow: "0 1px 0 0 rgba(255, 255, 255, 0.4) inset",
+                    background: "rgba(255, 255, 255, 0.65)",
+                    boxShadow: "0 1px 0 0 rgba(255, 255, 255, 0.85) inset",
                   }
                 : undefined
             }
