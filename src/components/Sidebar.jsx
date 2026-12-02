@@ -1,6 +1,6 @@
 import {
-  LayoutGrid,
-  Receipt,
+  Home,
+  BadgePlusIcon,
   Wallet,
   UploadCloud,
   PackageCheck,
@@ -17,8 +17,8 @@ import { DEFAULT_BUSINESS_PROFILE, getBusinessProfile } from "../utils/billing";
 const PRIMARY_MOBILE_KEYS = ["dashboard", "sales", "packaging", "inventory"];
 
 const STANDARD_NAV_ITEMS = [
-  { key: "dashboard", label: "Dashboard", icon: LayoutGrid },
-  { key: "sales", label: "Sales orders", icon: Receipt },
+  { key: "dashboard", label: "Dashboard", icon: Home },
+  { key: "sales", label: "Sales orders", icon: BadgePlusIcon },
   { key: "packaging", label: "Packaging", icon: PackageCheck },
   { key: "inventory", label: "Inventory", icon: Warehouse },
   { key: "contacts", label: "Contacts", icon: Building2 },
@@ -56,8 +56,8 @@ export default function Sidebar({
 
   const items = isAdmin
     ? [
-        { key: "dashboard", label: "Dashboard", icon: LayoutGrid },
-        { key: "sales", label: "Sales orders", icon: Receipt },
+        { key: "dashboard", label: "Dashboard", icon: Home },
+        { key: "sales", label: "Sales orders", icon: BadgePlusIcon },
         { key: "packaging", label: "Packaging", icon: PackageCheck },
         { key: "expenses", label: "Expenses", icon: Wallet },
         { key: "inventory", label: "Inventory", icon: Warehouse },
