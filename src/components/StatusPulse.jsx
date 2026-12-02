@@ -1,4 +1,3 @@
-
 import { useEffect, useState } from "react";
 import { Sparkles } from "lucide-react";
 import { fetchPendingPackaging } from "../api/packaging";
@@ -146,12 +145,12 @@ function AnimatedSkyIcon({ type }) {
 
   return (
     <span
-      className="inline-flex items-center justify-center w-4 h-4 shrink-0 select-none"
+      className="inline-flex items-center justify-center w-6 h-6 shrink-0 select-none"
       title={titleMap[type] || "Weather"}
       aria-label={titleMap[type] || "Weather"}
     >
       {type === "sun" && (
-        <svg viewBox="0 0 24 24" className="w-4 h-4 zeno-pulse-sun" fill="none">
+        <svg viewBox="0 0 24 24" className="w-5 h-5 zeno-pulse-sun" fill="none">
           <circle cx="12" cy="12" r="4.5" fill="#F59E0B" />
           <g stroke="#F59E0B" strokeWidth="2" strokeLinecap="round">
             <line x1="12" y1="2.2" x2="12" y2="4.5" />
@@ -167,7 +166,7 @@ function AnimatedSkyIcon({ type }) {
       )}
 
       {type === "moon-stars" && (
-        <svg viewBox="0 0 24 24" className="w-4 h-4" fill="none">
+        <svg viewBox="0 0 24 24" className="w-5 h-5" fill="none">
           <path
             d="M19.5 14.8A7.5 7.5 0 0 1 9.2 4.5a7.5 7.5 0 1 0 10.3 10.3Z"
             fill="#FBBF24"
@@ -191,7 +190,7 @@ function AnimatedSkyIcon({ type }) {
       )}
 
       {type === "half-cloud" && (
-        <svg viewBox="0 0 24 24" className="w-4 h-4" fill="none">
+        <svg viewBox="0 0 24 24" className="w-5 h-5" fill="none">
           <g className="zeno-pulse-sun">
             <circle cx="9" cy="8.5" r="3.5" fill="#F59E0B" />
             <g stroke="#F59E0B" strokeWidth="1.6" strokeLinecap="round">
@@ -212,7 +211,7 @@ function AnimatedSkyIcon({ type }) {
       )}
 
       {type === "cloud" && (
-        <svg viewBox="0 0 24 24" className="w-4 h-4" fill="none">
+        <svg viewBox="0 0 24 24" className="w-5 h-5" fill="none">
           <path
             d="M6.8 18.5h10.7a3.8 3.8 0 0 0 .3-7.6 5.2 5.2 0 0 0-10-1.6A4.2 4.2 0 0 0 6.8 18.5Z"
             fill="#CBD5E1"
@@ -224,7 +223,7 @@ function AnimatedSkyIcon({ type }) {
       )}
 
       {type === "rain" && (
-        <svg viewBox="0 0 24 24" className="w-4 h-4" fill="none">
+        <svg viewBox="0 0 24 24" className="w-5 h-5" fill="none">
           <path
             d="M6.5 15.5h11a3.5 3.5 0 0 0 .3-7 4.8 4.8 0 0 0-9.3-1.4A3.8 3.8 0 0 0 6.5 15.5Z"
             fill="#94A3B8"
@@ -611,7 +610,7 @@ export default function StatusPulse({ onNavigate, username }) {
       <button
         type="button"
         onClick={handleClick}
-        className={`flex items-center gap-1.5 text-xs rounded-full border px-3 py-1 transition-all duration-300 font-medium shadow-sm cursor-pointer hover:opacity-80 shrink-0 w-[230px] sm:w-auto ${
+        className={`flex items-center gap-1.5 text-xs rounded-full border px-3 py-1 transition-all duration-300 font-medium shadow-sm cursor-pointer hover:opacity-80 shrink-0 min-w-0 max-w-[250px] sm:max-w-none sm:w-auto ${
           !showGreeting && attention
             ? " bg-amber-50 text-amber-700 border-amber-200"
             : "border-emerald-500 bg-emerald-50 text-emerald-900"
@@ -619,15 +618,15 @@ export default function StatusPulse({ onNavigate, username }) {
         title={showGreeting ? greeting.text : "Click to view details"}
       >
         {!showGreeting && <Sparkles size={11} className="shrink-0 mb-0.5" />}
-        <span className="mobile-scroll-container sm:max-w-none sm:overflow-visible sm:truncate">
+        <span className="mobile-scroll-container sm:max-w-none sm:overflow-visible sm:truncate min-w-0">
           <span
             className={`${
               showGreeting ? "" : "mobile-scroll-text"
-            } sm:animate-none sm:whitespace-normal sm:truncate inline-flex items-center gap-1 apple-transition ${
+            } sm:animate-none sm:whitespace-nowrap sm:truncate inline-flex items-center gap-1.5 apple-transition ${
               animating ? "opacity-0" : "opacity-100"
             }`}
           >
-            <span>{current.text}</span>
+            <span className="truncate">{current.text}</span>
             {showGreeting && <AnimatedSkyIcon type={skyType} />}
           </span>
         </span>
