@@ -1,4 +1,4 @@
-import { Search, Plus, Menu } from "lucide-react";
+import { Search, Plus } from "lucide-react";
 import StatusPulse from "./StatusPulse";
 import { useAuth } from "../context/AuthContext";
 
@@ -13,20 +13,15 @@ const TITLES = {
   users: "",
 };
 
-export default function Header({ view, onNavigate, onOpenSearch, onOpenMenu }) {
+export default function Header({ view, onNavigate, onOpenSearch }) {
   const { isAdmin } = useAuth();
 
   return (
     <div className="flex items-center justify-between mb-6 gap-2">
       <div className="flex items-center gap-2 min-w-0">
-        <button
-          onClick={onOpenMenu}
-          className="md:hidden text-muted hover:text-ink shrink-0 -ml-1 p-1"
-          aria-label="Open menu"
-        >
-          <Menu size={20} />
-        </button>
-        <p className="text-xs text-muted uppercase tracking-wide truncate">{TITLES[view] || ""}</p>
+        <p className="text-xs text-muted uppercase tracking-wide truncate">
+          {TITLES[view] || ""}
+        </p>
         {isAdmin && <StatusPulse onNavigate={onNavigate} />}
       </div>
 

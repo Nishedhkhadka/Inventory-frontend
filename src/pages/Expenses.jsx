@@ -125,12 +125,14 @@ export default function Expenses({ initialSearch }) {
     for (const p of purchases) {
       const dateKey = p.orderDate ? p.orderDate.slice(0, 10) : "";
       const key = `${dateKey}_${p.supplier || ""}_${p.productName}_${p.category}_${p.status}`;
-      
+
       if (!map.has(key)) {
         map.set(key, {
           ...p,
           ids: [p._id],
-          colorsList: p.color ? [{ color: p.color, qty: p.quantity || 0, cost: p.cost || 0 }] : [],
+          colorsList: p.color
+            ? [{ color: p.color, qty: p.quantity || 0, cost: p.cost || 0 }]
+            : [],
           totalQty: p.quantity || 0,
           totalCost: p.cost || 0,
           isGrouped: false,
@@ -139,10 +141,14 @@ export default function Expenses({ initialSearch }) {
         const existing = map.get(key);
         existing.ids.push(p._id);
         if (p.color) {
-          existing.colorsList.push({ color: p.color, qty: p.quantity || 0, cost: p.cost || 0 });
+          existing.colorsList.push({
+            color: p.color,
+            qty: p.quantity || 0,
+            cost: p.cost || 0,
+          });
         }
-        existing.totalQty += (p.quantity || 0);
-        existing.totalCost += (p.cost || 0);
+        existing.totalQty += p.quantity || 0;
+        existing.totalCost += p.cost || 0;
         existing.isGrouped = true;
       }
     }
@@ -338,12 +344,15 @@ export default function Expenses({ initialSearch }) {
 
       const totalCostInput = Number(form.cost) || 0;
       const totalQty = allLines.reduce((sum, l) => sum + l.quantity, 0);
-      const hasCustomCosts = allLines.some((l) => l.cost > 0 && l !== allLines[0]);
+      const hasCustomCosts = allLines.some(
+        (l) => l.cost > 0 && l !== allLines[0],
+      );
 
       const finalizedItems = allLines.map((l) => {
         let itemCost = l.cost;
         if (!hasCustomCosts && totalCostInput > 0 && totalQty > 0) {
-          itemCost = Math.round((totalCostInput * (l.quantity / totalQty)) * 100) / 100;
+          itemCost =
+            Math.round(totalCostInput * (l.quantity / totalQty) * 100) / 100;
         }
         return {
           color: l.color,
@@ -353,7 +362,6 @@ export default function Expenses({ initialSearch }) {
       });
 
       if (editingGroupIds && editingGroupIds.length > 0) {
-        // Update existing records in editingGroupIds, create new ones if added, delete extras if removed
         for (let i = 0; i < finalizedItems.length; i++) {
           const item = finalizedItems[i];
           const payload = {
@@ -371,7 +379,6 @@ export default function Expenses({ initialSearch }) {
           }
         }
 
-        // If user removed color lines, delete the excess old documents
         if (finalizedItems.length < editingGroupIds.length) {
           const idsToDelete = editingGroupIds.slice(finalizedItems.length);
           for (const idToDelete of idsToDelete) {
@@ -522,13 +529,12 @@ export default function Expenses({ initialSearch }) {
   ];
 
   return (
-    <div className="space-y-6 px-2 sm:px-4 lg:px-6">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+    <div className="min-h-[calc(100dvh-5rem)] md:min-h-[calc(100dvh-6rem)] flex flex-col gap-3 px-2 sm:px-4 lg:px-6">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 shrink-0">
         <div>
           <h1 className="font-display text-xl sm:text-2xl text-ink">
             Expenses
           </h1>
-          
         </div>
         <div className="flex items-center gap-2 shrink-0">
           <button
@@ -544,7 +550,14 @@ export default function Expenses({ initialSearch }) {
             <span className="inline sm:inline">Export</span>
           </button>
           <button
-            onClick={() => (showForm ? cancelForm() : setShowForm(true))}
+            onClick={() => {
+              if (showForm) {
+                cancelForm();
+              } else {
+                setShowForm(true);
+                window.scrollTo({ top: 0, behavior: "smooth" });
+              }
+            }}
             className="flex-1 sm:flex-initial flex items-center justify-center gap-1.5 bg-ink text-paper text-sm px-4 py-2 rounded-md hover:bg-moss-dark transition-colors"
           >
             {showForm ? <X size={15} /> : <Plus size={15} />}
@@ -557,7 +570,7 @@ export default function Expenses({ initialSearch }) {
         <form
           onSubmit={handleSubmit}
           onKeyDown={focusNextOnEnter}
-          className="bg-card border border-line rounded-lg p-4 sm:p-5 grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3 w-full"
+          className="bg-card border border-line rounded-lg p-4 sm:p-5 grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3 w-full shrink-0 overflow-y-auto"
         >
           {addingCategory ? (
             <div className="flex gap-2 col-span-1 sm:col-span-2 md:col-span-1">
@@ -695,7 +708,9 @@ export default function Expenses({ initialSearch }) {
                 key={i}
                 className="flex flex-wrap sm:flex-nowrap items-center gap-2 col-span-1 sm:col-span-2 md:col-span-4 bg-paper/50 p-2 sm:p-0 rounded-md border sm:border-0 border-line"
               >
-                <span className="text-xs text-muted w-full sm:w-16 shrink-0 font-medium">Also…</span>
+                <span className="text-xs text-muted w-full sm:w-16 shrink-0 font-medium">
+                  Also…
+                </span>
                 <select
                   value={line.color}
                   onChange={(e) => updateColorLine(i, "color", e.target.value)}
@@ -803,7 +818,9 @@ export default function Expenses({ initialSearch }) {
 
           {isInventory && form.status === "Delivered" && (
             <p className="col-span-1 sm:col-span-2 md:col-span-4 text-xs text-moss-dark -mt-1">
-              Saving this will add units to {selectedProduct?.name || "the selected product"}'s stock across all specified colors.
+              Saving this will add units to{" "}
+              {selectedProduct?.name || "the selected product"}'s stock across
+              all specified colors.
             </p>
           )}
 
@@ -811,13 +828,17 @@ export default function Expenses({ initialSearch }) {
             disabled={saving}
             className="w-full bg-moss text-white text-sm rounded-md py-2.5 sm:py-2 hover:bg-moss-dark disabled:opacity-50 col-span-1 sm:col-span-2 md:col-span-4 mt-1 font-medium transition-colors"
           >
-            {saving ? "Saving…" : editingGroupIds ? "Update expense" : "Save expense"}
+            {saving
+              ? "Saving…"
+              : editingGroupIds
+                ? "Update expense"
+                : "Save expense"}
           </button>
         </form>
       )}
 
-      {/* ULTRA-COMPACT MOBILE LIST VIEW */}
-      <div className="md:hidden space-y-2.5">
+      {/* MOBILE CARD VIEW */}
+      <div className="md:hidden space-y-2">
         <div className="space-y-2">
           <input
             type="text"
@@ -827,17 +848,17 @@ export default function Expenses({ initialSearch }) {
               setPage(1);
             }}
             placeholder="Search item, supplier, or tag..."
-            className="w-full px-3 py-1.5 text-xs bg-paper rounded-md border border-line"
+            className="w-full px-3 py-2 text-sm bg-paper rounded-md border border-line"
           />
 
-          <div className="grid grid-cols-3 gap-2">
+          <div className="grid grid-cols-3 gap-1.5">
             <select
               value={category}
               onChange={(e) => {
                 setCategory(e.target.value);
                 setPage(1);
               }}
-              className="w-full px-2 py-1 text-xs bg-paper rounded-md border border-line"
+              className="min-w-0 w-full px-1.5 py-1.5 text-[11px] bg-paper rounded-md border border-line text-ink"
             >
               <option value="">All categories</option>
               {categories.map((c) => (
@@ -853,7 +874,7 @@ export default function Expenses({ initialSearch }) {
                 setStatus(e.target.value);
                 setPage(1);
               }}
-              className="w-full px-2 py-1 text-xs bg-paper rounded-md border border-line"
+              className="min-w-0 w-full px-1.5 py-1.5 text-[11px] bg-paper rounded-md border border-line text-ink"
             >
               <option value="">All statuses</option>
               {STATUSES.map((s) => (
@@ -869,7 +890,7 @@ export default function Expenses({ initialSearch }) {
                 setTag(e.target.value);
                 setPage(1);
               }}
-              className="w-full px-2 py-1 text-xs bg-paper rounded-md border border-line"
+              className="min-w-0 w-full px-1.5 py-1.5 text-[11px] bg-paper rounded-md border border-line text-ink"
             >
               <option value="">All tags</option>
               {allTags.map((t) => (
@@ -881,18 +902,18 @@ export default function Expenses({ initialSearch }) {
           </div>
         </div>
 
-        <div className="flex items-center justify-between text-[10px] text-muted px-0.5">
+        <div className="flex items-center justify-between text-[10px] text-muted px-0.5 py-1">
           <span>{groupedPurchases.length} records</span>
         </div>
 
         <div
           ref={innerScrollRef}
-          className="max-h-[calc(100vh-210px)] overflow-y-auto space-y-1.5 pr-0.5"
+          className="max-h-[calc(100dvh-330px)] overflow-y-auto overflow-x-hidden space-y-1.5 pr-1 pb-4 overscroll-contain"
         >
           {groupedPurchases.map((r, idx) => (
             <div
               key={r._id || idx}
-              className="bg-card border border-line rounded-md px-2.5 py-2 shadow-2xs space-y-1.5"
+              className="bg-card border border-line rounded-md px-2.5 py-2 shadow-sm overflow-hidden space-y-1.5"
             >
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0 flex-1">
@@ -902,10 +923,17 @@ export default function Expenses({ initialSearch }) {
                     </span>
                     {r.colorsList.length > 0 ? (
                       <span className="text-[10px] text-muted truncate">
-                        · {r.colorsList.map((c) => `${c.color}: ${c.qty}`).join(" · ")}
+                        ·{" "}
+                        {r.colorsList
+                          .map((c) => `${c.color}: ${c.qty}`)
+                          .join(" · ")}
                       </span>
                     ) : (
-                      r.color && <span className="text-[10px] text-muted shrink-0">· {r.color}</span>
+                      r.color && (
+                        <span className="text-[10px] text-muted shrink-0">
+                          · {r.color}
+                        </span>
+                      )
                     )}
                   </div>
                   <div className="flex items-center gap-1.5 mt-0.5 flex-wrap">
@@ -992,41 +1020,43 @@ export default function Expenses({ initialSearch }) {
           ))}
 
           {groupedPurchases.length === 0 && (
-            <div className="py-10 text-center text-xs text-muted">
+            <div className="py-10 text-center text-sm text-muted">
               No expenses match your filters.
             </div>
           )}
-        </div>
 
-        <div className="flex items-center justify-between pt-1">
-          <button
-            type="button"
-            disabled={page <= 1}
-            onClick={() => setPage((p) => Math.max(1, p - 1))}
-            className="px-3 py-1.5 text-xs rounded-md border border-line bg-paper disabled:opacity-40"
-          >
-            Previous
-          </button>
+          {groupedPurchases.length > 0 && (
+            <div className="flex items-center justify-between pt-2 pb-1">
+              <button
+                type="button"
+                disabled={page <= 1}
+                onClick={() => setPage((p) => Math.max(1, p - 1))}
+                className="px-3 py-1.5 text-xs rounded-md border border-line bg-paper disabled:opacity-40"
+              >
+                Previous
+              </button>
 
-          <span className="text-[10px] text-muted">
-            Page {page} of {pages || 1}
-          </span>
+              <span className="text-[10px] text-muted">
+                Page {page} of {pages || 1}
+              </span>
 
-          <button
-            type="button"
-            disabled={page >= pages}
-            onClick={() => setPage((p) => Math.min(pages, p + 1))}
-            className="px-3 py-1.5 text-xs rounded-md border border-line bg-paper disabled:opacity-40"
-          >
-            Next
-          </button>
+              <button
+                type="button"
+                disabled={page >= pages}
+                onClick={() => setPage((p) => Math.min(pages, p + 1))}
+                className="px-3 py-1.5 text-xs rounded-md border border-line bg-paper disabled:opacity-40"
+              >
+                Next
+              </button>
+            </div>
+          )}
         </div>
       </div>
 
       {/* DESKTOP TABLE VIEW */}
       <div
         ref={desktopTableRef}
-        className="hidden md:block w-full overflow-x-auto min-w-full"
+        className="hidden md:block w-full overflow-x-auto min-w-full overscroll-contain"
       >
         <DataTable
           columns={columns}

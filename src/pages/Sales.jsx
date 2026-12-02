@@ -2114,7 +2114,8 @@ export default function Sales({
 
         <div
           ref={innerScrollRef}
-          className="max-h-[calc(100dvh-290px)] overflow-y-auto overflow-x-hidden space-y-1.5 pr-1 overscroll-contain"
+     className="max-h-[calc(100dvh-330px)] overflow-y-auto overflow-x-hidden space-y-1.5 pr-1 pb-4 overscroll-contain"
+
         >
           {groupedSales.map((r) => {
             const delivery = Number(r.deliveryLine?.deliveryFeeCharged) || 0;
@@ -2560,3 +2561,8 @@ export default function Sales({
     </div>
   );
 }
+
+
+
+
+

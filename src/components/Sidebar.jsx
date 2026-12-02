@@ -1,7 +1,6 @@
 import {
   LayoutGrid,
   Receipt,
-  Package,
   Wallet,
   UploadCloud,
   PackageCheck,
@@ -9,23 +8,23 @@ import {
   Building2,
   LogOut,
   X,
+  MoreHorizontal,
+  Warehouse,
 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { DEFAULT_BUSINESS_PROFILE, getBusinessProfile } from "../utils/billing";
 
-// Standard navigation items visible to all users (employees)
+const PRIMARY_MOBILE_KEYS = ["dashboard", "sales", "packaging", "inventory"];
+
 const STANDARD_NAV_ITEMS = [
   { key: "dashboard", label: "Dashboard", icon: LayoutGrid },
   { key: "sales", label: "Sales orders", icon: Receipt },
   { key: "packaging", label: "Packaging", icon: PackageCheck },
-  { key: "inventory", label: "Inventory", icon: Package },
+  { key: "inventory", label: "Inventory", icon: Warehouse },
   { key: "contacts", label: "Contacts", icon: Building2 },
   { key: "import", label: "Import data", icon: UploadCloud },
 ];
 
-// On desktop (md+) this sits statically as a fixed, full-height sidebar. On mobile it's a
-// fixed off-canvas drawer that slides in from the left, with a dimmed
-// backdrop behind it (rendered by App.jsx) to close on outside-tap.
 export default function Sidebar({
   active,
   onNavigate,
@@ -36,97 +35,252 @@ export default function Sidebar({
   onLogout,
 }) {
   const [profile, setProfile] = useState(DEFAULT_BUSINESS_PROFILE);
+  const [moreOpen, setMoreOpen] = useState(false);
 
   useEffect(() => {
     setProfile(getBusinessProfile());
   }, []);
 
-  // Conditionally include Expenses and Settings only if the user is an admin
   const items = isAdmin
     ? [
         { key: "dashboard", label: "Dashboard", icon: LayoutGrid },
         { key: "sales", label: "Sales orders", icon: Receipt },
         { key: "packaging", label: "Packaging", icon: PackageCheck },
         { key: "expenses", label: "Expenses", icon: Wallet },
-        { key: "inventory", label: "Inventory", icon: Package },
+        { key: "inventory", label: "Inventory", icon: Warehouse },
         { key: "contacts", label: "Contacts", icon: Building2 },
         { key: "import", label: "Import data", icon: UploadCloud },
         { key: "users", label: "Settings", icon: Settings },
       ]
     : STANDARD_NAV_ITEMS;
 
+  const mobilePrimaryItems = PRIMARY_MOBILE_KEYS.map((key) =>
+    items.find((item) => item.key === key),
+  ).filter(Boolean);
+
+  const mobileMoreItems = items.filter(
+    (item) => !PRIMARY_MOBILE_KEYS.includes(item.key),
+  );
+
+  const isMoreActive = mobileMoreItems.some((item) => item.key === active);
+
+  const handleSelectRoute = (key) => {
+    onNavigate(key);
+    setMoreOpen(false);
+    onClose?.();
+  };
+
   return (
-    <aside
-      className={`w-60 shrink-0 border-r material-sidebar flex flex-col fixed inset-y-0 left-0 z-40 transition-transform duration-[420ms] ease-spring md:sticky md:top-0 md:h-screen md:translate-x-0 overflow-y-auto ${
-        open ? "translate-x-0" : "-translate-x-full"
-      }`}
-    >
-      <div className="px-6 py-7 flex items-center justify-between">
-        <div>
-          <p className="font-display text-2xl tracking-tight text-ink">Zeno</p>
-          <p className="text-xs text-muted mt-0.5 tracking-wide uppercase">
-            Ledger
+    <>
+      {/* DESKTOP SIDEBAR (md+) */}
+      <aside
+        className={`hidden md:flex w-60 shrink-0 border-r material-sidebar flex-col fixed inset-y-0 left-0 z-40 transition-transform duration-[420ms] ease-spring md:sticky md:top-0 md:h-screen md:translate-x-0 overflow-y-auto ${
+          open ? "translate-x-0" : "-translate-x-full"
+        }`}
+      >
+        <div className="px-6 py-7 flex items-center justify-between">
+          <div>
+            <p className="font-display text-2xl tracking-tight text-ink">Zeno</p>
+            <p className="text-xs text-muted mt-0.5 tracking-wide uppercase">
+              Ledger
+            </p>
+          </div>
+          <button
+            onClick={onClose}
+            className="md:hidden text-muted hover:text-ink"
+          >
+            <X size={18} />
+          </button>
+        </div>
+
+        <nav className="flex-1 px-3">
+          {items.map(({ key, label, icon: Icon }) => {
+            const isActive = active === key;
+            return (
+              <button
+                key={key}
+                onClick={() => handleSelectRoute(key)}
+                className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-md text-sm mb-1 transition-colors ${
+                  isActive
+                    ? "bg-moss-light text-moss-dark font-medium"
+                    : "text-muted hover:bg-paper hover:text-ink"
+                }`}
+              >
+                <Icon size={16} strokeWidth={1.75} />
+                {label}
+              </button>
+            );
+          })}
+        </nav>
+
+        <div className="px-6 py-5 border-t border-line space-y-3">
+          {username && (
+            <div className="flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <p className="text-sm text-ink truncate">{username}</p>
+                <p className="text-xs text-muted capitalize">
+                  {isAdmin ? "admin" : "user"}
+                </p>
+              </div>
+              <img
+                src={profile.logoUrl || DEFAULT_BUSINESS_PROFILE.logoUrl}
+                alt="Business logo"
+                className="w-8 h-8 inline-block rounded-md object-cover border border-line"
+              />
+              <button
+                onClick={onLogout}
+                className="text-muted hover:text-clay shrink-0"
+                title="Log out"
+              >
+                <LogOut size={15} />
+              </button>
+            </div>
+          )}
+
+          <p className="text-xs text-muted leading-relaxed">
+            Simply Minimal . Simply Modern.
           </p>
         </div>
-        <button
-          onClick={onClose}
-          className="md:hidden text-muted hover:text-ink"
+      </aside>
+
+      {/* MOBILE "MORE" DRAWER / POPOVER */}
+      {moreOpen && (
+        <div
+          className="md:hidden fixed inset-0 z-50 bg-ink/40 backdrop-blur-[1px] flex items-end"
+          onClick={() => setMoreOpen(false)}
         >
-          <X size={18} />
-        </button>
-      </div>
-
-      <nav className="flex-1 px-3">
-        {items.map(({ key, label, icon: Icon }) => {
-          const isActive = active === key;
-          return (
-            <button
-              key={key}
-              onClick={() => {
-                onNavigate(key);
-                onClose?.();
-              }}
-              className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-md text-sm mb-1 transition-colors ${
-                isActive
-                  ? "bg-moss-light text-moss-dark font-medium"
-                  : "text-muted hover:bg-paper hover:text-ink"
-              }`}
-            >
-              <Icon size={16} strokeWidth={1.75} />
-              {label}
-            </button>
-          );
-        })}
-      </nav>
-
-      <div className="px-6 py-5 border-t border-line space-y-3">
-        {username && (
-          <div className="flex items-center justify-between gap-2">
-            <div className="min-w-0">
-              <p className="text-sm text-ink truncate">{username}</p>
-              <p className="text-xs text-muted capitalize">
-                {isAdmin ? "admin" : "user"}
-              </p>
+          <div
+            className="w-full bg-card border-t border-line rounded-t-2xl p-4 pb-6 space-y-3 shadow-lg"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between pb-2 border-b border-line">
+              <span className="text-xs font-medium uppercase tracking-wide text-muted">
+                More options
+              </span>
+              <button
+                type="button"
+                onClick={() => setMoreOpen(false)}
+                className="text-muted hover:text-ink p-1"
+                aria-label="Close more menu"
+              >
+                <X size={16} />
+              </button>
             </div>
-            <img
-              src={profile.logoUrl || DEFAULT_BUSINESS_PROFILE.logoUrl}
-              alt="Business logo"
-              className="w-8 h-8 inline-block rounded-md object-cover border border-line"
-            />
-            <button
-              onClick={onLogout}
-              className="text-muted hover:text-clay shrink-0"
-              title="Log out"
-            >
-              <LogOut size={15} />
-            </button>
-          </div>
-        )}
 
-        <p className="text-xs text-muted leading-relaxed">
-          Simply Minimal . Simply Modern.
-        </p>
-      </div>
-    </aside>
+            <div className="grid grid-cols-2 gap-2">
+              {mobileMoreItems.map(({ key, label, icon: Icon }) => {
+                const isActive = active === key;
+                return (
+                  <button
+                    key={key}
+                    type="button"
+                    onClick={() => handleSelectRoute(key)}
+                    className={`flex items-center gap-2.5 px-3 py-2.5 rounded-lg text-sm border text-left transition-colors ${
+                      isActive
+                        ? "bg-moss-light border-moss/40 text-moss-dark font-medium"
+                        : "bg-paper border-line text-ink hover:border-moss"
+                    }`}
+                  >
+                    <Icon size={16} strokeWidth={1.75} className="shrink-0" />
+                    <span className="truncate">{label}</span>
+                  </button>
+                );
+              })}
+            </div>
+
+            {username && (
+              <div className="pt-3 border-t border-line flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <img
+                    src={profile.logoUrl || DEFAULT_BUSINESS_PROFILE.logoUrl}
+                    alt="Business logo"
+                    className="w-7 h-7 rounded-md object-cover border border-line shrink-0"
+                  />
+                  <div className="min-w-0">
+                    <p className="text-xs font-medium text-ink truncate">
+                      {username}
+                    </p>
+                    <p className="text-[11px] text-muted capitalize">
+                      {isAdmin ? "admin" : "user"}
+                    </p>
+                  </div>
+                </div>
+
+                {onLogout && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMoreOpen(false);
+                      onLogout();
+                    }}
+                    className="flex items-center gap-1.5 text-xs text-clay px-2.5 py-1.5 rounded-md border border-clay/30 bg-clay-light/40 shrink-0"
+                  >
+                    <LogOut size={13} />
+                    Log out
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* MOBILE BOTTOM NAVIGATION BAR */}
+      <nav
+        aria-label="Mobile bottom navigation"
+        className="md:hidden fixed bottom-0 inset-x-0 z-40 border-t border-line rounded-t-2xl bg-card/95 backdrop-blur-md pb-[env(safe-area-inset-bottom)]"
+      >
+        <div className="grid grid-cols-5 h-14">
+          {mobilePrimaryItems.map(({ key, icon: Icon }) => {
+            const isActive = active === key && !moreOpen;
+            const shortLabel =
+              key === "dashboard"
+                ? "Dashboard"
+                : key === "sales"
+                  ? "Sales"
+                  : key === "packaging"
+                    ? "Packaging"
+                    : "Inventory";
+
+            return (
+              <button
+                key={key}
+                type="button"
+                onClick={() => handleSelectRoute(key)}
+                className={`flex flex-col items-center justify-center gap-0.5 text-[11px] transition-colors ${
+                  isActive
+                    ? "text-moss-dark font-semibold"
+                    : "text-muted hover:text-ink"
+                }`}
+              >
+                <Icon
+                  size={18}
+                  strokeWidth={isActive ? 2.2 : 1.75}
+                  className={isActive ? "text-moss-dark" : ""}
+                />
+                <span className="truncate">{shortLabel}</span>
+              </button>
+            );
+          })}
+
+          <button
+            type="button"
+            onClick={() => setMoreOpen((prev) => !prev)}
+            className={`flex flex-col items-center justify-center gap-0.5 text-[11px] transition-colors ${
+              moreOpen || isMoreActive
+                ? "text-moss-dark font-semibold"
+                : "text-muted hover:text-ink"
+            }`}
+          >
+            <MoreHorizontal
+              size={18}
+              strokeWidth={moreOpen || isMoreActive ? 2.2 : 1.75}
+              className={moreOpen || isMoreActive ? "text-moss-dark" : ""}
+            />
+            <span>More</span>
+          </button>
+        </div>
+      </nav>
+    </>
   );
 }

@@ -332,7 +332,7 @@ export default function StatusPulse({ onNavigate, username }) {
       <button
         type="button"
         onClick={handleClick}
-        className={`flex items-center gap-1.5 text-xs rounded-full border px-3 py-1 transition-all duration-300 font-medium shadow-sm cursor-pointer hover:opacity-80 shrink-0 w-[195px] sm:w-auto ${
+        className={`flex items-center gap-1.5 text-xs rounded-full border px-3 py-1 transition-all duration-300 font-medium shadow-sm cursor-pointer hover:opacity-80 shrink-0 w-[230px] sm:w-auto ${
           !showGreeting && attention
             ? " bg-amber-50 text-amber-700 border-amber-200"
             : "border-emerald-500 bg-emerald-50 text-emerald-900"
@@ -360,4 +360,3 @@ export default function StatusPulse({ onNavigate, username }) {
     </>
   );
 }
-``
