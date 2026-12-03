@@ -189,9 +189,7 @@ export default function Sales({
       return;
     }
 
-    if (innerScrollRef.current) {
-      innerScrollRef.current.scrollTop = 0;
-    }
+    window.scrollTo({ top: 0, behavior: "smooth" });
 
     if (desktopTableRef.current) {
       desktopTableRef.current.scrollTop = 0;
@@ -2112,10 +2110,9 @@ export default function Sales({
           </div>
         </div>
 
-        <div
+       <div
           ref={innerScrollRef}
-     className="max-h-[calc(100dvh-330px)] overflow-y-auto overflow-x-hidden space-y-1.5 pr-1 pb-4 overscroll-contain"
-
+          className="space-y-1.5 pb-4"
         >
           {groupedSales.map((r) => {
             const delivery = Number(r.deliveryLine?.deliveryFeeCharged) || 0;

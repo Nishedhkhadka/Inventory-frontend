@@ -29,59 +29,63 @@ function startOfMonthStr() {
   return date.toISOString().slice(0, 10);
 }
 
-function getTimeOfDayGreeting(username) {
+function getTimeOfDayGreeting() {
   const hour = new Date().getHours();
-  const displayName = username ? `, ${username}` : "";
 
   if (hour >= 5 && hour < 12) {
     return {
-      text: `Good morning${displayName}`,
+      text: "शुभ बिहानी",
       period: "morning",
     };
   }
   if (hour >= 12 && hour < 17) {
     return {
-      text: `Good afternoon${displayName}`,
+      text: "शुभ दिउँसो",
       period: "afternoon",
     };
   }
   if (hour >= 17 && hour < 21) {
     return {
-      text: `Good evening${displayName}`,
+      text: "शुभ सन्ध्या",
       period: "evening",
     };
   }
   return {
-    text: `Good night${displayName}`,
+    text: "शुभ रात्री",
     period: "night",
   };
 }
 
-// Maps WMO weather codes + time of day to:
-// "rain" | "cloud" | "half-cloud" | "sun" | "moon-stars"
+// Maps WMO weather codes + time of day to a single icon type:
+// "thunder" | "rain" | "cloud" | "sun" | "moon"
 function resolveSkyIconType(weatherCode, hour = new Date().getHours()) {
   const isDaytime = hour >= 6 && hour < 18;
 
   if (typeof weatherCode === "number") {
+    if (weatherCode >= 95) {
+      return "thunder";
+    }
     if (
       (weatherCode >= 51 && weatherCode <= 67) ||
-      (weatherCode >= 80 && weatherCode <= 82) ||
-      weatherCode >= 95
+      (weatherCode >= 80 && weatherCode <= 82)
     ) {
       return "rain";
     }
-    if (weatherCode === 3 || weatherCode === 45 || weatherCode === 48) {
+    if (
+      weatherCode === 1 ||
+      weatherCode === 2 ||
+      weatherCode === 3 ||
+      weatherCode === 45 ||
+      weatherCode === 48
+    ) {
       return "cloud";
     }
-    if (weatherCode === 1 || weatherCode === 2) {
-      return "half-cloud";
-    }
     if (weatherCode === 0) {
-      return isDaytime ? "sun" : "moon-stars";
+      return isDaytime ? "sun" : "moon";
     }
   }
 
-  return isDaytime ? "sun" : "moon-stars";
+  return isDaytime ? "sun" : "moon";
 }
 
 function useLiveSkyIconType(tick) {
@@ -137,20 +141,20 @@ function useLiveSkyIconType(tick) {
 function AnimatedSkyIcon({ type }) {
   const titleMap = {
     sun: "Sunny",
-    "moon-stars": "Clear night with stars",
-    "half-cloud": "Partly cloudy",
+    moon: "Clear night",
     cloud: "Cloudy",
     rain: "Rain",
+    thunder: "Thunderstorm",
   };
 
   return (
     <span
-      className="inline-flex items-center justify-center w-6 h-6 shrink-0 select-none"
+      className="inline-flex items-center justify-center w-4 h-4 shrink-0 select-none"
       title={titleMap[type] || "Weather"}
       aria-label={titleMap[type] || "Weather"}
     >
       {type === "sun" && (
-        <svg viewBox="0 0 24 24" className="w-5 h-5 zeno-pulse-sun" fill="none">
+        <svg viewBox="0 0 24 24" className="w-4 h-4 zeno-pulse-sun" fill="none">
           <circle cx="12" cy="12" r="4.5" fill="#F59E0B" />
           <g stroke="#F59E0B" strokeWidth="2" strokeLinecap="round">
             <line x1="12" y1="2.2" x2="12" y2="4.5" />
@@ -165,100 +169,69 @@ function AnimatedSkyIcon({ type }) {
         </svg>
       )}
 
-      {type === "moon-stars" && (
-        <svg viewBox="0 0 24 24" className="w-5 h-5" fill="none">
+      {type === "moon" && (
+        <svg viewBox="0 0 24 24" className="w-4 h-4 zeno-pulse-moon" fill="none">
           <path
             d="M19.5 14.8A7.5 7.5 0 0 1 9.2 4.5a7.5 7.5 0 1 0 10.3 10.3Z"
             fill="#FBBF24"
-            className="zeno-pulse-moon"
-          />
-          <circle
-            cx="17.5"
-            cy="5.5"
-            r="1.4"
-            fill="#F59E0B"
-            className="zeno-pulse-star-1"
-          />
-          <circle
-            cx="20.5"
-            cy="9"
-            r="1.1"
-            fill="#F59E0B"
-            className="zeno-pulse-star-2"
-          />
-        </svg>
-      )}
-
-      {type === "half-cloud" && (
-        <svg viewBox="0 0 24 24" className="w-5 h-5" fill="none">
-          <g className="zeno-pulse-sun">
-            <circle cx="9" cy="8.5" r="3.5" fill="#F59E0B" />
-            <g stroke="#F59E0B" strokeWidth="1.6" strokeLinecap="round">
-              <line x1="9" y1="2.2" x2="9" y2="3.8" />
-              <line x1="2.7" y1="8.5" x2="4.3" y2="8.5" />
-              <line x1="4.55" y1="4.05" x2="5.68" y2="5.18" />
-              <line x1="13.45" y1="4.05" x2="12.32" y2="5.18" />
-            </g>
-          </g>
-          <path
-            d="M8.5 19h8.5a3.5 3.5 0 0 0 .3-7A4.8 4.8 0 0 0 8.1 10.5 3.8 3.8 0 0 0 8.5 19Z"
-            fill="#E2E8F0"
-            stroke="#94A3B8"
-            strokeWidth="1.2"
-            className="zeno-pulse-cloud"
           />
         </svg>
       )}
 
       {type === "cloud" && (
-        <svg viewBox="0 0 24 24" className="w-5 h-5" fill="none">
+        <svg viewBox="0 0 24 24" className="w-4 h-4 zeno-pulse-cloud" fill="none">
           <path
             d="M6.8 18.5h10.7a3.8 3.8 0 0 0 .3-7.6 5.2 5.2 0 0 0-10-1.6A4.2 4.2 0 0 0 6.8 18.5Z"
             fill="#CBD5E1"
             stroke="#94A3B8"
             strokeWidth="1.3"
-            className="zeno-pulse-cloud"
           />
         </svg>
       )}
 
       {type === "rain" && (
-        <svg viewBox="0 0 24 24" className="w-5 h-5" fill="none">
-          <path
-            d="M6.5 15.5h11a3.5 3.5 0 0 0 .3-7 4.8 4.8 0 0 0-9.3-1.4A3.8 3.8 0 0 0 6.5 15.5Z"
-            fill="#94A3B8"
-            stroke="#64748B"
-            strokeWidth="1.2"
-          />
+        <svg viewBox="0 0 24 24" className="w-4 h-4" fill="none">
           <line
-            x1="8.5"
-            y1="17.5"
-            x2="7.5"
-            y2="21"
+            x1="8"
+            y1="5"
+            x2="6.5"
+            y2="19"
             stroke="#0284C7"
-            strokeWidth="1.8"
+            strokeWidth="2"
             strokeLinecap="round"
             className="zeno-pulse-rain-1"
           />
           <line
-            x1="12.5"
-            y1="17.5"
+            x1="13"
+            y1="5"
             x2="11.5"
-            y2="21"
+            y2="19"
             stroke="#0284C7"
-            strokeWidth="1.8"
+            strokeWidth="2"
             strokeLinecap="round"
             className="zeno-pulse-rain-2"
           />
           <line
-            x1="16.5"
-            y1="17.5"
-            x2="15.5"
-            y2="21"
+            x1="18"
+            y1="5"
+            x2="16.5"
+            y2="19"
             stroke="#0284C7"
-            strokeWidth="1.8"
+            strokeWidth="2"
             strokeLinecap="round"
             className="zeno-pulse-rain-3"
+          />
+        </svg>
+      )}
+
+      {type === "thunder" && (
+        <svg viewBox="0 0 24 24" className="w-4 h-4 zeno-pulse-thunder" fill="none">
+          <path
+            d="M13.5 2L5 13.5h6.5L10.5 22 19 10.5h-6.5L13.5 2Z"
+            fill="#F59E0B"
+            stroke="#D97706"
+            strokeWidth="1.2"
+            strokeLinejoin="round"
           />
         </svg>
       )}
@@ -266,7 +239,7 @@ function AnimatedSkyIcon({ type }) {
   );
 }
 
-export default function StatusPulse({ onNavigate, username }) {
+export default function StatusPulse({ onNavigate }) {
   const [insights, setInsights] = useState([]);
   const [attention, setAttention] = useState(false);
   const [index, setIndex] = useState(0);
@@ -274,7 +247,7 @@ export default function StatusPulse({ onNavigate, username }) {
   const [greetingElapsed, setGreetingElapsed] = useState(false);
   const [greetingDone, setGreetingDone] = useState(false);
   const [tick, setTick] = useState(0);
-  const [greeting] = useState(() => getTimeOfDayGreeting(username));
+  const [greeting] = useState(() => getTimeOfDayGreeting());
 
   const skyType = useLiveSkyIconType(tick);
 
@@ -515,52 +488,38 @@ export default function StatusPulse({ onNavigate, username }) {
     <>
       <style>{`
         @keyframes smoothScroll {
-          0%, 10% { transform: translateX(0); }
-          90%, 100% { transform: translateX(calc(-100% + 110px)); }
+          0% { transform: translateX(100%); }
+          25%, 100% { transform: translateX(0); }
         }
         @keyframes zenoPulseSun {
-          from { transform: rotate(0deg); }
-          to { transform: rotate(360deg); }
+          0%, 100% { transform: rotate(0deg) scale(1); }
+          50% { transform: rotate(180deg) scale(1.06); }
         }
         .zeno-pulse-sun {
           transform-box: fill-box;
           transform-origin: center;
-          animation: zenoPulseSun 10s linear infinite;
+          animation: zenoPulseSun 12s ease-in-out infinite;
         }
         @keyframes zenoPulseMoon {
-          0%, 100% { transform: rotate(-6deg); }
-          50% { transform: rotate(6deg); }
+          0%, 100% { transform: rotate(-4deg) scale(1); }
+          50% { transform: rotate(4deg) scale(1.05); }
         }
         .zeno-pulse-moon {
           transform-box: fill-box;
           transform-origin: center;
-          animation: zenoPulseMoon 4s ease-in-out infinite;
-        }
-        @keyframes zenoPulseStar {
-          0%, 100% { opacity: 0.35; transform: scale(0.85); }
-          50% { opacity: 1; transform: scale(1.15); }
-        }
-        .zeno-pulse-star-1 {
-          transform-box: fill-box;
-          transform-origin: center;
-          animation: zenoPulseStar 2s ease-in-out infinite;
-        }
-        .zeno-pulse-star-2 {
-          transform-box: fill-box;
-          transform-origin: center;
-          animation: zenoPulseStar 2s ease-in-out 0.9s infinite;
+          animation: zenoPulseMoon 4.5s ease-in-out infinite;
         }
         @keyframes zenoPulseCloud {
-          0%, 100% { transform: translateX(-1px); }
+          0%, 100% { transform: translateX(-1.5px); }
           50% { transform: translateX(1.5px); }
         }
         .zeno-pulse-cloud {
           transform-box: fill-box;
           transform-origin: center;
-          animation: zenoPulseCloud 3.6s ease-in-out infinite;
+          animation: zenoPulseCloud 3.8s ease-in-out infinite;
         }
         @keyframes zenoPulseRain {
-          0% { transform: translateY(-2px); opacity: 0.2; }
+          0% { transform: translateY(-2px); opacity: 0.25; }
           60% { opacity: 1; }
           100% { transform: translateY(2.5px); opacity: 0; }
         }
@@ -579,27 +538,42 @@ export default function StatusPulse({ onNavigate, username }) {
           transform-origin: center;
           animation: zenoPulseRain 1.1s linear 0.7s infinite;
         }
+        @keyframes zenoPulseThunder {
+          0%, 100% { opacity: 1; transform: scale(1); }
+          50% { opacity: 0.45; transform: scale(0.95); }
+        }
+        .zeno-pulse-thunder {
+          transform-box: fill-box;
+          transform-origin: center;
+          animation: zenoPulseThunder 1.4s ease-in-out infinite;
+        }
+        .nepali-greeting-font {
+          font-family: "Noto Sans Devanagari", "Mukta", "Hind", sans-serif;
+          line-height: 1.45;
+          padding-top: 1px;
+          padding-bottom: 1px;
+        }
         @media (prefers-reduced-motion: reduce) {
           .zeno-pulse-sun,
           .zeno-pulse-moon,
-          .zeno-pulse-star-1,
-          .zeno-pulse-star-2,
           .zeno-pulse-cloud,
           .zeno-pulse-rain-1,
           .zeno-pulse-rain-2,
-          .zeno-pulse-rain-3 {
+          .zeno-pulse-rain-3,
+          .zeno-pulse-thunder {
             animation: none;
           }
         }
         @media (max-width: 639px) {
           .mobile-scroll-text {
-            display: inline-block;
+            display: inline-flex;
             white-space: nowrap;
-            animation: smoothScroll 9s ease-in-out infinite alternate;
+            animation: smoothScroll 9s ease-out infinite;
           }
           .mobile-scroll-container {
             overflow: hidden;
-            display: inline-block;
+            display: inline-flex;
+            align-items: center;
             width: 100%;
           }
         }
@@ -610,18 +584,19 @@ export default function StatusPulse({ onNavigate, username }) {
       <button
         type="button"
         onClick={handleClick}
-        className={`flex items-center gap-1.5 text-xs rounded-full border px-3 py-1 transition-all duration-300 font-medium shadow-sm cursor-pointer hover:opacity-80 shrink-0 min-w-0 max-w-[250px] sm:max-w-none sm:w-auto ${
+        className={`flex items-center gap-1.5 min-h-7 py-1 text-xs rounded-full border px-3 transition-all duration-300 font-medium shadow-sm cursor-pointer hover:opacity-80 shrink-0 min-w-0 max-w-[250px] sm:max-w-none sm:w-auto ${
           !showGreeting && attention
             ? " bg-amber-50 text-amber-700 border-amber-200"
             : "border-emerald-500 bg-emerald-50 text-emerald-900"
         }`}
         title={showGreeting ? greeting.text : "Click to view details"}
       >
-        {!showGreeting && <Sparkles size={11} className="shrink-0 mb-0.5" />}
+        {!showGreeting && <Sparkles size={11} className="shrink-0" />}
         <span className="mobile-scroll-container sm:max-w-none sm:overflow-visible sm:truncate min-w-0">
           <span
+            key={showGreeting ? "greeting" : index}
             className={`${
-              showGreeting ? "" : "mobile-scroll-text"
+              showGreeting ? "nepali-greeting-font" : "mobile-scroll-text leading-none"
             } sm:animate-none sm:whitespace-nowrap sm:truncate inline-flex items-center gap-1.5 apple-transition ${
               animating ? "opacity-0" : "opacity-100"
             }`}

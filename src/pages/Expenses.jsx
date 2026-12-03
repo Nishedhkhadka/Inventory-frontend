@@ -68,15 +68,13 @@ export default function Expenses({ initialSearch }) {
   const desktopTableRef = useRef(null);
   const didMountPageRef = useRef(false);
 
-  useEffect(() => {
+useEffect(() => {
     if (!didMountPageRef.current) {
       didMountPageRef.current = true;
       return;
     }
 
-    if (innerScrollRef.current) {
-      innerScrollRef.current.scrollTop = 0;
-    }
+    window.scrollTo({ top: 0, behavior: "smooth" });
 
     if (desktopTableRef.current) {
       desktopTableRef.current.scrollTop = 0;
@@ -905,10 +903,9 @@ export default function Expenses({ initialSearch }) {
         <div className="flex items-center justify-between text-[10px] text-muted px-0.5 py-1">
           <span>{groupedPurchases.length} records</span>
         </div>
-
-        <div
+<div
           ref={innerScrollRef}
-          className="max-h-[calc(100dvh-330px)] overflow-y-auto overflow-x-hidden space-y-1.5 pr-1 pb-4 overscroll-contain"
+          className="space-y-1.5 pb-4"
         >
           {groupedPurchases.map((r, idx) => (
             <div

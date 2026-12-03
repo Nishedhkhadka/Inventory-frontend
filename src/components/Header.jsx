@@ -1,4 +1,3 @@
-
 import { useEffect, useState } from "react";
 import { Search, Plus } from "lucide-react";
 import StatusPulse from "./StatusPulse";
@@ -17,10 +16,10 @@ const TITLES = {
 
 function getTimeGreeting(date = new Date()) {
   const hour = date.getHours();
-  if (hour >= 5 && hour < 12) return "Good morning";
-  if (hour >= 12 && hour < 17) return "Good afternoon";
-  if (hour >= 17 && hour < 22) return "Good evening";
-  return "Good night";
+  if (hour >= 5 && hour < 12) return "शुभ बिहानी";
+  if (hour >= 12 && hour < 17) return "शुभ दिउँसो";
+  if (hour >= 17 && hour < 21) return "शुभ सन्ध्या";
+  return "शुभ रात्री";
 }
 
 function getUserDisplayName(user) {
@@ -35,31 +34,36 @@ function getUserDisplayName(user) {
   return cleaned.charAt(0).toUpperCase() + cleaned.slice(1);
 }
 
-// Maps WMO weather codes + time of day to one of:
-// "rain" | "cloud" | "half-cloud" | "sun" | "moon-stars"
+// Maps WMO weather codes + time of day to a single icon type:
+// "thunder" | "rain" | "cloud" | "sun" | "moon"
 function resolveSkyIconType(weatherCode, hour = new Date().getHours()) {
   const isDaytime = hour >= 6 && hour < 18;
 
   if (typeof weatherCode === "number") {
+    if (weatherCode >= 95) {
+      return "thunder";
+    }
     if (
       (weatherCode >= 51 && weatherCode <= 67) ||
-      (weatherCode >= 80 && weatherCode <= 82) ||
-      weatherCode >= 95
+      (weatherCode >= 80 && weatherCode <= 82)
     ) {
       return "rain";
     }
-    if (weatherCode === 3 || weatherCode === 45 || weatherCode === 48) {
+    if (
+      weatherCode === 1 ||
+      weatherCode === 2 ||
+      weatherCode === 3 ||
+      weatherCode === 45 ||
+      weatherCode === 48
+    ) {
       return "cloud";
     }
-    if (weatherCode === 1 || weatherCode === 2) {
-      return "half-cloud";
-    }
     if (weatherCode === 0) {
-      return isDaytime ? "sun" : "moon-stars";
+      return isDaytime ? "sun" : "moon";
     }
   }
 
-  return isDaytime ? "sun" : "moon-stars";
+  return isDaytime ? "sun" : "moon";
 }
 
 function useLiveSkyIconType(dateTick) {
@@ -115,20 +119,20 @@ function useLiveSkyIconType(dateTick) {
 function AnimatedSkyIcon({ type }) {
   const titleMap = {
     sun: "Sunny",
-    "moon-stars": "Clear night with stars",
-    "half-cloud": "Partly cloudy",
+    moon: "Clear night",
     cloud: "Cloudy",
     rain: "Rain",
+    thunder: "Thunderstorm",
   };
 
   return (
     <span
-      className="inline-flex items-center justify-center w-7 h-7 shrink-0 select-none"
+      className="inline-flex items-center justify-center w-6 h-6 shrink-0 select-none"
       title={titleMap[type] || "Weather"}
       aria-label={titleMap[type] || "Weather"}
     >
       {type === "sun" && (
-        <svg viewBox="0 0 24 24" className="w-6 h-6 zeno-hdr-sun" fill="none">
+        <svg viewBox="0 0 24 24" className="w-5 h-5 zeno-hdr-sun" fill="none">
           <circle cx="12" cy="12" r="4.5" fill="#F59E0B" />
           <g stroke="#F59E0B" strokeWidth="2" strokeLinecap="round">
             <line x1="12" y1="2.2" x2="12" y2="4.5" />
@@ -143,100 +147,69 @@ function AnimatedSkyIcon({ type }) {
         </svg>
       )}
 
-      {type === "moon-stars" && (
-        <svg viewBox="0 0 24 24" className="w-6 h-6" fill="none">
+      {type === "moon" && (
+        <svg viewBox="0 0 24 24" className="w-5 h-5 zeno-hdr-moon" fill="none">
           <path
             d="M19.5 14.8A7.5 7.5 0 0 1 9.2 4.5a7.5 7.5 0 1 0 10.3 10.3Z"
             fill="#FBBF24"
-            className="zeno-hdr-moon"
-          />
-          <circle
-            cx="17.5"
-            cy="5.5"
-            r="1.3"
-            fill="#F59E0B"
-            className="zeno-hdr-star-1"
-          />
-          <circle
-            cx="20.5"
-            cy="9"
-            r="1"
-            fill="#F59E0B"
-            className="zeno-hdr-star-2"
-          />
-        </svg>
-      )}
-
-      {type === "half-cloud" && (
-        <svg viewBox="0 0 24 24" className="w-6 h-6" fill="none">
-          <g className="zeno-hdr-sun">
-            <circle cx="9" cy="8.5" r="3.5" fill="#F59E0B" />
-            <g stroke="#F59E0B" strokeWidth="1.6" strokeLinecap="round">
-              <line x1="9" y1="2.2" x2="9" y2="3.8" />
-              <line x1="2.7" y1="8.5" x2="4.3" y2="8.5" />
-              <line x1="4.55" y1="4.05" x2="5.68" y2="5.18" />
-              <line x1="13.45" y1="4.05" x2="12.32" y2="5.18" />
-            </g>
-          </g>
-          <path
-            d="M8.5 19h8.5a3.5 3.5 0 0 0 .3-7A4.8 4.8 0 0 0 8.1 10.5 3.8 3.8 0 0 0 8.5 19Z"
-            fill="#E2E8F0"
-            stroke="#94A3B8"
-            strokeWidth="1.2"
-            className="zeno-hdr-cloud"
           />
         </svg>
       )}
 
       {type === "cloud" && (
-        <svg viewBox="0 0 24 24" className="w-6 h-6" fill="none">
+        <svg viewBox="0 0 24 24" className="w-5 h-5 zeno-hdr-cloud" fill="none">
           <path
             d="M6.8 18.5h10.7a3.8 3.8 0 0 0 .3-7.6 5.2 5.2 0 0 0-10-1.6A4.2 4.2 0 0 0 6.8 18.5Z"
             fill="#CBD5E1"
             stroke="#94A3B8"
             strokeWidth="1.3"
-            className="zeno-hdr-cloud"
           />
         </svg>
       )}
 
       {type === "rain" && (
-        <svg viewBox="0 0 24 24" className="w-6 h-6" fill="none">
-          <path
-            d="M6.5 15.5h11a3.5 3.5 0 0 0 .3-7 4.8 4.8 0 0 0-9.3-1.4A3.8 3.8 0 0 0 6.5 15.5Z"
-            fill="#94A3B8"
-            stroke="#64748B"
-            strokeWidth="1.2"
-          />
+        <svg viewBox="0 0 24 24" className="w-5 h-5" fill="none">
           <line
-            x1="8.5"
-            y1="17.5"
-            x2="7.5"
-            y2="21"
+            x1="8"
+            y1="5"
+            x2="6.5"
+            y2="19"
             stroke="#0284C7"
-            strokeWidth="1.8"
+            strokeWidth="2"
             strokeLinecap="round"
             className="zeno-hdr-rain-1"
           />
           <line
-            x1="12.5"
-            y1="17.5"
+            x1="13"
+            y1="5"
             x2="11.5"
-            y2="21"
+            y2="19"
             stroke="#0284C7"
-            strokeWidth="1.8"
+            strokeWidth="2"
             strokeLinecap="round"
             className="zeno-hdr-rain-2"
           />
           <line
-            x1="16.5"
-            y1="17.5"
-            x2="15.5"
-            y2="21"
+            x1="18"
+            y1="5"
+            x2="16.5"
+            y2="19"
             stroke="#0284C7"
-            strokeWidth="1.8"
+            strokeWidth="2"
             strokeLinecap="round"
             className="zeno-hdr-rain-3"
+          />
+        </svg>
+      )}
+
+      {type === "thunder" && (
+        <svg viewBox="0 0 24 24" className="w-5 h-5 zeno-hdr-thunder" fill="none">
+          <path
+            d="M13.5 2L5 13.5h6.5L10.5 22 19 10.5h-6.5L13.5 2Z"
+            fill="#F59E0B"
+            stroke="#D97706"
+            strokeWidth="1.2"
+            strokeLinejoin="round"
           />
         </svg>
       )}
@@ -281,48 +254,34 @@ export default function Header({ view, onNavigate, onOpenSearch }) {
     <div className="flex items-center justify-between mb-6 gap-2">
       <style>{`
         @keyframes zenoHdrSun {
-          from { transform: rotate(0deg); }
-          to { transform: rotate(360deg); }
+          0%, 100% { transform: rotate(0deg) scale(1); }
+          50% { transform: rotate(180deg) scale(1.06); }
         }
         .zeno-hdr-sun {
           transform-box: fill-box;
           transform-origin: center;
-          animation: zenoHdrSun 10s linear infinite;
+          animation: zenoHdrSun 12s ease-in-out infinite;
         }
         @keyframes zenoHdrMoon {
-          0%, 100% { transform: rotate(-6deg); }
-          50% { transform: rotate(6deg); }
+          0%, 100% { transform: rotate(-4deg) scale(1); }
+          50% { transform: rotate(4deg) scale(1.05); }
         }
         .zeno-hdr-moon {
           transform-box: fill-box;
           transform-origin: center;
-          animation: zenoHdrMoon 4s ease-in-out infinite;
-        }
-        @keyframes zenoHdrStar {
-          0%, 100% { opacity: 0.35; transform: scale(0.85); }
-          50% { opacity: 1; transform: scale(1.15); }
-        }
-        .zeno-hdr-star-1 {
-          transform-box: fill-box;
-          transform-origin: center;
-          animation: zenoHdrStar 2s ease-in-out infinite;
-        }
-        .zeno-hdr-star-2 {
-          transform-box: fill-box;
-          transform-origin: center;
-          animation: zenoHdrStar 2s ease-in-out 0.9s infinite;
+          animation: zenoHdrMoon 4.5s ease-in-out infinite;
         }
         @keyframes zenoHdrCloud {
-          0%, 100% { transform: translateX(-1px); }
+          0%, 100% { transform: translateX(-1.5px); }
           50% { transform: translateX(1.5px); }
         }
         .zeno-hdr-cloud {
           transform-box: fill-box;
           transform-origin: center;
-          animation: zenoHdrCloud 3.6s ease-in-out infinite;
+          animation: zenoHdrCloud 3.8s ease-in-out infinite;
         }
         @keyframes zenoHdrRain {
-          0% { transform: translateY(-2px); opacity: 0.2; }
+          0% { transform: translateY(-2px); opacity: 0.25; }
           60% { opacity: 1; }
           100% { transform: translateY(2.5px); opacity: 0; }
         }
@@ -341,15 +300,29 @@ export default function Header({ view, onNavigate, onOpenSearch }) {
           transform-origin: center;
           animation: zenoHdrRain 1.1s linear 0.7s infinite;
         }
+        @keyframes zenoHdrThunder {
+          0%, 100% { opacity: 1; transform: scale(1); }
+          50% { opacity: 0.45; transform: scale(0.95); }
+        }
+        .zeno-hdr-thunder {
+          transform-box: fill-box;
+          transform-origin: center;
+          animation: zenoHdrThunder 1.4s ease-in-out infinite;
+        }
+        .nepali-greeting-font {
+          font-family: "Noto Sans Devanagari", "Mukta", "Hind", sans-serif;
+          line-height: 1.45;
+          padding-top: 1px;
+          padding-bottom: 1px;
+        }
         @media (prefers-reduced-motion: reduce) {
           .zeno-hdr-sun,
           .zeno-hdr-moon,
-          .zeno-hdr-star-1,
-          .zeno-hdr-star-2,
           .zeno-hdr-cloud,
           .zeno-hdr-rain-1,
           .zeno-hdr-rain-2,
-          .zeno-hdr-rain-3 {
+          .zeno-hdr-rain-3,
+          .zeno-hdr-thunder {
             animation: none;
           }
         }
@@ -374,7 +347,7 @@ export default function Header({ view, onNavigate, onOpenSearch }) {
         ) : (
           showGreeting && (
             <span
-              className={`inline-flex items-center gap-1.5 text-sm font-bold text-ink truncate transition-all duration-500 ease-out ${
+              className={`nepali-greeting-font inline-flex items-center gap-1.5 text-sm font-bold text-ink truncate transition-all duration-500 ease-out ${
                 greetingVisible
                   ? "opacity-100 translate-y-0"
                   : "opacity-0 -translate-y-1.5 pointer-events-none"
@@ -411,5 +384,4 @@ export default function Header({ view, onNavigate, onOpenSearch }) {
     </div>
   );
 }
-
 
