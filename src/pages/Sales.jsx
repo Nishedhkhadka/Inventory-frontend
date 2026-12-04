@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback, useMemo } from "react";
+import { useEffect, useState, useCallback, useMemo, useRef } from "react";
 
 import {
   fetchSales,
@@ -6,9 +6,11 @@ import {
   updateSale,
   deleteSale,
   salesExportUrl,
+  fetchSaleLogs,
 } from "../api/sales";
 import { fetchProducts } from "../api/products";
 import { fetchLocations } from "../api/locations";
+import { fetchBusinessProfile } from "../api/businessProfile";
 import DataTable from "../components/DataTable";
 import { focusNextOnEnter } from "../utils/formNav";
 import { formatDate, todayStr } from "../utils/dateFmt";
@@ -24,28 +26,53 @@ import {
   ChevronDown,
   Truck,
   LucideReceiptText,
+  Repeat,
+  History,
 } from "lucide-react";
 
-// Tone mappings
+// Tone mappings (including Returning status for items on transit back to warehouse)
 const STATUS_TONE = {
   "In progress": "bg-sky-light text-sky",
   Packed: "bg-amber-light text-amber",
-  Delivered: "bg-moss-light text-moss-dark",
+  Transit: "bg-amber-light text-amber",
+  Delivered: "bg-success-light text-success-dark",
+  Returning: "bg-amber-light text-amber",
   Returned: "bg-clay-light text-clay",
   Damaged: "bg-rose-light text-rose",
 };
 
 const PAYMENT_TONE = {
-  Paid: "bg-moss-light text-moss-dark",
+  Paid: "bg-success-light text-success-dark",
   COD: "bg-amber-light text-amber",
   Unpaid: "bg-rose-light text-rose",
 };
 
-const STATUSES = ["In progress", "Packed", "Delivered", "Returned", "Damaged"];
+const STATUSES = ["In progress", "Packed", "Transit", "Delivered", "Returning", "Returned", "Damaged"];
 
 const PAID_STATUSES = ["COD", "Paid", "Unpaid"];
 
 const round2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
+
+// Nepali fiscal year runs Shrawan 1 (~July 17) to Ashadh end (~July 16 next year)
+const getFiscalYearMeta = (dateInput) => {
+  const d = dateInput ? new Date(dateInput) : new Date();
+  const baseDate = Number.isNaN(d.getTime()) ? new Date() : d;
+
+  const year = baseDate.getFullYear();
+  const month = baseDate.getMonth() + 1;
+  const day = baseDate.getDate();
+
+  const afterShrawanStart = month > 7 || (month === 7 && day >= 17);
+  const fyStartAdYear = afterShrawanStart ? year : year - 1;
+  const bsYear = afterShrawanStart ? year + 57 : year + 56;
+  const fyStartBs = afterShrawanStart ? bsYear : bsYear - 1;
+  const fyEndBs = fyStartBs + 1;
+
+  return {
+    fyLabel: `${String(fyStartBs).slice(-2)}/${String(fyEndBs).slice(-2)}`,
+    fyStartDate: `${fyStartAdYear}-07-17`,
+  };
+};
 
 const makeEmptyLine = () => ({
   product: "",
@@ -76,19 +103,28 @@ const makeEmptyOrderForm = () => ({
   orderDate: todayStr(),
   location: "",
   notes: "",
+  invoiceRemarks: "",
   deliveryPartner: "",
   deliveryFeeCharged: "",
   deliveryCost: "",
 });
 
-export default function Sales({ initialSearch, openFormOnLoad }) {
+export default function Sales({
+  initialSearch,
+  initialStatus,
+  navState,
+  openFormOnLoad,
+  selectedSearchResult,
+}) {
   const [sales, setSales] = useState([]);
+  const [fySales, setFySales] = useState([]);
   const [products, setProducts] = useState([]);
   const [locations, setLocations] = useState([]);
   const [defaultLocation, setDefaultLocation] = useState(null);
+  const [returnDeliveryMultiplier, setReturnDeliveryMultiplier] = useState(0.5);
 
   const [search, setSearch] = useState(initialSearch || "");
-  const [status, setStatus] = useState("");
+  const [status, setStatus] = useState(navState?.status ?? initialStatus ?? "");
 
   const [page, setPage] = useState(1);
   const [pages, setPages] = useState(1);
@@ -106,11 +142,20 @@ export default function Sales({ initialSearch, openFormOnLoad }) {
   const [orderDiscount, setOrderDiscount] = useState("");
   const [saving, setSaving] = useState(false);
 
+  const [showInvoiceRemarks, setShowInvoiceRemarks] = useState(false);
+
   const [deliveryPartners, setDeliveryPartners] = useState(
     DELIVERY_PARTNER_DEFAULTS,
   );
 
   const [deliveryMenuOpen, setDeliveryMenuOpen] = useState(false);
+
+  // ---------------------------------------------------------
+  // AUDIT LOGS MODAL STATE
+  // ---------------------------------------------------------
+  const [activeLogs, setActiveLogs] = useState([]);
+  const [logsModalOpen, setLogsModalOpen] = useState(false);
+  const [loadingLogs, setLoadingLogs] = useState(false);
 
   // ---------------------------------------------------------
   // BULK SELECTION
@@ -121,11 +166,48 @@ export default function Sales({ initialSearch, openFormOnLoad }) {
   const [bulkStatus, setBulkStatus] = useState("");
   const [bulkUpdating, setBulkUpdating] = useState(false);
 
+  const innerScrollRef = useRef(null);
+  const desktopTableRef = useRef(null);
+  const didMountPageRef = useRef(false);
+
+  useEffect(() => {
+    setSearch(initialSearch || "");
+    setPage(1);
+  }, [initialSearch]);
+
+  useEffect(() => {
+    const nextStatus = navState?.status ?? initialStatus;
+    if (nextStatus !== undefined) {
+      setStatus(nextStatus || "");
+      setPage(1);
+    }
+  }, [initialStatus, navState]);
+
+  useEffect(() => {
+    if (!didMountPageRef.current) {
+      didMountPageRef.current = true;
+      return;
+    }
+
+    window.scrollTo({ top: 0, behavior: "smooth" });
+
+    if (desktopTableRef.current) {
+      desktopTableRef.current.scrollTop = 0;
+      const innerTableScroll = desktopTableRef.current.querySelector(
+        ".overflow-y-auto, .overflow-auto",
+      );
+      if (innerTableScroll) {
+        innerTableScroll.scrollTop = 0;
+      }
+    }
+  }, [page]);
+
   // ---------------------------------------------------------
-  // LOAD SALES & LOCATIONS
+  // LOAD SALES, PRODUCTS & LOCATIONS
   // ---------------------------------------------------------
 
   const load = useCallback(() => {
+    fetchProducts().then(setProducts);
     fetchSales({
       search,
       status,
@@ -149,6 +231,19 @@ export default function Sales({ initialSearch, openFormOnLoad }) {
     });
   }, [search, status, page, fromDate, toDate]);
 
+  const loadFiscalYearBills = useCallback((orderDateValue) => {
+    const { fyStartDate } = getFiscalYearMeta(orderDateValue);
+    fetchSales({
+      from: fyStartDate,
+      page: 1,
+      limit: 5000,
+    })
+      .then((res) => {
+        setFySales(res.data || []);
+      })
+      .catch(() => {});
+  }, []);
+
   useEffect(() => {
     fetchLocations().then((locs) => {
       setLocations(locs);
@@ -158,6 +253,14 @@ export default function Sales({ initialSearch, openFormOnLoad }) {
         setOrderForm((prev) => ({ ...prev, location: prev.location || def._id }));
       }
     });
+    fetchBusinessProfile()
+      .then((profileData) => {
+        const mult = Number(profileData?.returnDeliveryMultiplier);
+        if (!Number.isNaN(mult) && mult >= 0) {
+          setReturnDeliveryMultiplier(mult);
+        }
+      })
+      .catch(() => {});
   }, []);
 
   useEffect(() => {
@@ -178,14 +281,69 @@ export default function Sales({ initialSearch, openFormOnLoad }) {
   }, [load]);
 
   useEffect(() => {
+    if (showForm && orderForm.billIssued) {
+      loadFiscalYearBills(orderForm.orderDate);
+    }
+  }, [showForm, orderForm.billIssued, orderForm.orderDate, loadFiscalYearBills]);
+
+  useEffect(() => {
     if (openFormOnLoad) {
+      fetchProducts().then(setProducts);
       window.scrollTo({ top: 0, behavior: "smooth" });
     }
   }, [openFormOnLoad]);
 
-  useEffect(() => {
-    fetchProducts().then(setProducts);
-  }, []);
+  // ---------------------------------------------------------
+  // FISCAL YEAR BILL SUGGESTION & DUPLICATE CHECK
+  // ---------------------------------------------------------
+
+  const suggestedBillNo = useMemo(() => {
+    const { fyLabel } = getFiscalYearMeta(orderForm.orderDate);
+    const prefix = `FY${fyLabel}-`;
+    let maxSeq = 0;
+
+    const allKnown = [...fySales, ...sales];
+    const seenIds = new Set();
+
+    for (const s of allKnown) {
+      const id = s._id || `${s.orderId}-${s.billNo}`;
+      if (seenIds.has(id)) continue;
+      seenIds.add(id);
+
+      if (!s.billNo) continue;
+      if (getFiscalYearMeta(s.orderDate || s.createdAt).fyLabel !== fyLabel) continue;
+
+      const match = String(s.billNo).toUpperCase().match(/(\d+)$/);
+      if (match) {
+        const num = parseInt(match[1], 10);
+        if (!Number.isNaN(num) && num > maxSeq) {
+          maxSeq = num;
+        }
+      }
+    }
+
+    return `${prefix}${String(maxSeq + 1).padStart(3, "0")}`;
+  }, [fySales, sales, orderForm.orderDate]);
+
+  const duplicateBillExists = useMemo(() => {
+    const entered = (orderForm.billNo || "").trim().toUpperCase();
+    if (!entered) return false;
+
+    const editingOrderBase = editingGroup
+      ? baseOrderId(editingGroup.primary.orderId)
+      : null;
+
+    const allKnown = [...fySales, ...sales];
+
+    return allKnown.some((s) => {
+      if (!s.billNo) return false;
+      if (String(s.billNo).trim().toUpperCase() !== entered) return false;
+      if (editingOrderBase && baseOrderId(s.orderId) === editingOrderBase) {
+        return false;
+      }
+      return true;
+    });
+  }, [fySales, sales, orderForm.billNo, editingGroup]);
 
   // ---------------------------------------------------------
   // PRODUCT MAP & LOCATION STOCK HELPER
@@ -208,7 +366,7 @@ export default function Sales({ initialSearch, openFormOnLoad }) {
     const match = locStocks.find(
       (ls) =>
         ls.location.toString() === locId.toString() &&
-        (ls.color || "") === (colorName || ""),
+        (ls.color || "") === (colorName || "")
     );
 
     return match ? match.stock : 0;
@@ -253,6 +411,21 @@ export default function Sales({ initialSearch, openFormOnLoad }) {
         };
       })
       .sort((a, b) => {
+        const selectedId = selectedSearchResult?._id;
+        const selectedOrderBase = selectedSearchResult?.orderId
+          ? baseOrderId(selectedSearchResult.orderId)
+          : "";
+
+        const aIsSelected =
+          Boolean(selectedId && a.lines.some((l) => l._id === selectedId)) ||
+          Boolean(selectedOrderBase && a.key === selectedOrderBase);
+        const bIsSelected =
+          Boolean(selectedId && b.lines.some((l) => l._id === selectedId)) ||
+          Boolean(selectedOrderBase && b.key === selectedOrderBase);
+
+        if (aIsSelected && !bIsSelected) return -1;
+        if (!aIsSelected && bIsSelected) return 1;
+
         const dateA = new Date(a.primary.orderDate || 0).getTime();
         const dateB = new Date(b.primary.orderDate || 0).getTime();
         if (dateB !== dateA) return dateB - dateA;
@@ -261,7 +434,28 @@ export default function Sales({ initialSearch, openFormOnLoad }) {
         const createdB = new Date(b.primary.createdAt || 0).getTime();
         return createdB - createdA;
       });
-  }, [sales]);
+  }, [sales, selectedSearchResult]);
+
+  // ---------------------------------------------------------
+  // VIEW AUDIT LOGS HANDLER
+  // ---------------------------------------------------------
+
+  const handleViewLogs = async (group) => {
+    const saleId = group.primary._id;
+    if (!saleId) return;
+
+    setLoadingLogs(true);
+    setLogsModalOpen(true);
+    try {
+      const data = await fetchSaleLogs(saleId);
+      setActiveLogs(data);
+    } catch (err) {
+      alert("Failed to load audit logs");
+      setActiveLogs([]);
+    } finally {
+      setLoadingLogs(false);
+    }
+  };
 
   // ---------------------------------------------------------
   // KEEP SELECTION CLEAN
@@ -313,7 +507,7 @@ export default function Sales({ initialSearch, openFormOnLoad }) {
   };
 
   // ---------------------------------------------------------
-  // BULK STATUS CHANGE
+  // BULK STATUS CHANGE (Optimistic)
   // ---------------------------------------------------------
 
   const handleBulkStatusChange = async (newStatus) => {
@@ -336,6 +530,16 @@ export default function Sales({ initialSearch, openFormOnLoad }) {
       return;
     }
 
+    setSales((prevSales) =>
+      prevSales.map((s) => {
+        const groupKey = baseOrderId(s.orderId) || s._id;
+        if (selectedOrders.has(groupKey)) {
+          return { ...s, status: newStatus };
+        }
+        return s;
+      })
+    );
+
     setBulkUpdating(true);
     try {
       const updates = selectedGroups.flatMap((group) =>
@@ -347,13 +551,14 @@ export default function Sales({ initialSearch, openFormOnLoad }) {
       await Promise.all(updates);
       setSelectedOrders(new Set());
       setBulkStatus("");
-      await load();
+      load();
     } catch (err) {
       alert(
         err.response?.data?.message ||
           err.message ||
           "Failed to update orders.",
       );
+      load();
     } finally {
       setBulkUpdating(false);
     }
@@ -362,6 +567,9 @@ export default function Sales({ initialSearch, openFormOnLoad }) {
   // ---------------------------------------------------------
   // FORM CALCULATIONS
   // ---------------------------------------------------------
+
+  const isDeliveryFeeGreyedOut =
+    orderForm.status === "Returning" || orderForm.status === "Returned";
 
   const subtotal = useMemo(
     () => lines.reduce((sum, l) => sum + (Number(l.lineTotal) || 0), 0),
@@ -420,23 +628,76 @@ export default function Sales({ initialSearch, openFormOnLoad }) {
     setLines((prev) => prev.filter((_, idx) => idx !== i));
 
   // ---------------------------------------------------------
-  // INDIVIDUAL STATUS
+  // INDIVIDUAL STATUS CHANGE (Optimistic & Instant)
   // ---------------------------------------------------------
 
   const handleStatusChange = async (group, newStatus) => {
-    await Promise.all(
-      group.lines.map((l) => updateSale(l._id, { status: newStatus })),
+    const isReturnStatus = newStatus === "Returning" || newStatus === "Returned";
+    const baseDeliveryCost = Number(group.deliveryLine?.deliveryCost) || 0;
+    const computedReturnDeliveryCost = isReturnStatus
+      ? round2(baseDeliveryCost * (Number(returnDeliveryMultiplier) || 0))
+      : undefined;
+
+    setSales((prevSales) =>
+      prevSales.map((s) => {
+        const groupKey = baseOrderId(s.orderId) || s._id;
+        if (groupKey === group.key) {
+          return {
+            ...s,
+            status: newStatus,
+            ...(isReturnStatus && s._id === group.deliveryLine?._id
+              ? {
+                  deliveryFeeCharged: 0,
+                  deliveryCost: computedReturnDeliveryCost,
+                }
+              : {}),
+          };
+        }
+        return s;
+      })
     );
-    load();
+
+    try {
+      await Promise.all(
+        group.lines.map((l) =>
+          updateSale(l._id, {
+            status: newStatus,
+            ...(isReturnStatus && l._id === group.deliveryLine?._id
+              ? {
+                  deliveryFeeCharged: 0,
+                  deliveryCost: computedReturnDeliveryCost,
+                }
+              : {}),
+          }),
+        ),
+      );
+    } catch (err) {
+      alert("Failed to update status on server.");
+      load();
+    }
   };
 
   const handlePaidStatusChange = async (group, newPaidStatus) => {
-    await Promise.all(
-      group.lines.map((l) =>
-        updateSale(l._id, { paidStatus: newPaidStatus }),
-      ),
+    setSales((prevSales) =>
+      prevSales.map((s) => {
+        const groupKey = baseOrderId(s.orderId) || s._id;
+        if (groupKey === group.key) {
+          return { ...s, paidStatus: newPaidStatus };
+        }
+        return s;
+      })
     );
-    load();
+
+    try {
+      await Promise.all(
+        group.lines.map((l) =>
+          updateSale(l._id, { paidStatus: newPaidStatus }),
+        ),
+      );
+    } catch (err) {
+      alert("Failed to update payment status on server.");
+      load();
+    }
   };
 
   // ---------------------------------------------------------
@@ -451,7 +712,7 @@ export default function Sales({ initialSearch, openFormOnLoad }) {
 
     if (
       !confirm(
-        `Delete ${label}? This will restock inventory for anything not Returned.`,
+        `Delete ${label}? This will restock inventory for anything not Returned/Returning.`,
       )
     ) {
       return;
@@ -473,28 +734,31 @@ export default function Sales({ initialSearch, openFormOnLoad }) {
   // ---------------------------------------------------------
 
   const startEdit = (group) => {
+    fetchProducts().then(setProducts);
     setEditingGroup(group);
     setOrderDiscount("");
 
     const billSource = group.lines.find((line) => line.billNo) || group.primary;
-    const existingBillNo = String(billSource.billNo || "").trim();
 
     const rawDate = group.primary.orderDate || todayStr();
     const formattedDate = rawDate.includes("T")
       ? rawDate.split("T")[0]
       : rawDate;
 
+    const orderLocationId = group.primary.location?._id || group.primary.location || defaultLocation?._id || "";
+
     setOrderForm({
       orderId: baseOrderId(group.primary.orderId),
-      billNo: existingBillNo,
-      billIssued: Boolean(existingBillNo || billSource.billIssued),
+      billNo: billSource.billNo || "",
+      billIssued: Boolean(billSource.billNo || billSource.billIssued),
       status: group.primary.status,
       paidStatus: group.primary.paidStatus,
       pointOfContact: group.primary.pointOfContact || "",
       customerPhone: group.primary.customerPhone || "",
       orderDate: formattedDate,
-      location: group.primary.location || defaultLocation?._id || "",
+      location: orderLocationId,
       notes: group.primary.notes || "",
+      invoiceRemarks: group.primary.invoiceRemarks || "",
       deliveryPartner: group.deliveryLine?.deliveryPartner || "",
       deliveryFeeCharged:
         group.deliveryLine?.deliveryFeeCharged === null ||
@@ -503,6 +767,8 @@ export default function Sales({ initialSearch, openFormOnLoad }) {
           : group.deliveryLine.deliveryFeeCharged,
       deliveryCost: group.deliveryLine?.deliveryCost || "",
     });
+
+    setShowInvoiceRemarks(Boolean(group.primary.invoiceRemarks));
 
     setLines(
       group.lines.map((l) => ({
@@ -520,6 +786,71 @@ export default function Sales({ initialSearch, openFormOnLoad }) {
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
+  // ---------------------------------------------------------
+  // EXCHANGE WORKFLOW (1-Click Shortcut)
+  // ---------------------------------------------------------
+
+  const handleExchange = async (group) => {
+    const customerName = group.primary.pointOfContact || "";
+    const customerPhone = group.primary.customerPhone || "";
+    const deliveryPartner = group.deliveryLine?.deliveryPartner || "";
+    const prevDeliveryFee = Number(group.deliveryLine?.deliveryFeeCharged) || 0;
+    const prevDeliveryCost =
+      group.deliveryLine?.deliveryCost === null ||
+      group.deliveryLine?.deliveryCost === undefined
+        ? ""
+        : group.deliveryLine.deliveryCost;
+    const locationId = group.primary.location?._id || group.primary.location || defaultLocation?._id || "";
+    const originalOrderId = baseOrderId(group.primary.orderId);
+    const existingBillNo = group.lines.find((l) => l.billNo)?.billNo || "";
+
+    const exchangeTargetName = window.prompt("What product/item are they exchanging this for?");
+    if (!exchangeTargetName) return;
+
+    try {
+      await Promise.all(
+        group.lines.map((l) => {
+          const currentNotes = l.notes || "";
+          const exchangeNoteText = currentNotes
+            ? `${currentNotes} | exchange with ${exchangeTargetName}`
+            : `exchange with ${exchangeTargetName}`;
+          return updateSale(l._id, {
+            status: "Returning",
+            notes: exchangeNoteText,
+          });
+        })
+      );
+    } catch (err) {
+      alert("Failed to update original order status to Returning.");
+      return;
+    }
+
+    setEditingGroup(null);
+    setOrderForm({
+      orderId: "",
+      billNo: existingBillNo,
+      billIssued: Boolean(existingBillNo),
+      status: "In progress",
+      paidStatus: group.primary.paidStatus || "COD",
+      pointOfContact: customerName,
+      customerPhone: customerPhone,
+      orderDate: todayStr(),
+      location: locationId,
+      notes: `exchanged item (from ${originalOrderId})`,
+      invoiceRemarks: "",
+      deliveryPartner: deliveryPartner,
+      deliveryFeeCharged: prevDeliveryFee > 0 ? prevDeliveryFee : "",
+      deliveryCost: prevDeliveryCost,
+    });
+
+    setShowInvoiceRemarks(false);
+    setLines([makeEmptyLine()]);
+    setOrderDiscount("");
+    setShowForm(true);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+    load();
+  };
+
   const cancelForm = () => {
     setShowForm(false);
     setEditingGroup(null);
@@ -529,6 +860,7 @@ export default function Sales({ initialSearch, openFormOnLoad }) {
     });
     setLines([makeEmptyLine()]);
     setOrderDiscount("");
+    setShowInvoiceRemarks(false);
   };
 
   const resolveOrderId = () => {
@@ -579,28 +911,35 @@ export default function Sales({ initialSearch, openFormOnLoad }) {
   const handleSubmit = async (e) => {
     e.preventDefault();
 
-    // Prevent overselling by validating stock availability at the selected location
+    const alreadyAllocatedMap = new Map();
+    if (editingGroup) {
+      editingGroup.lines.forEach((l) => {
+        const prodId = l.product?._id || l.product || "";
+        const col = l.color || "";
+        const loc = l.location?._id || l.location || orderForm.location || defaultLocation?._id || "";
+        const key = `${prodId}_${col}_${loc}`;
+        alreadyAllocatedMap.set(key, (alreadyAllocatedMap.get(key) || 0) + (Number(l.quantity) || 0));
+      });
+    }
+
     for (const line of lines) {
       const product = productById.get(line.product);
       if (product) {
-        const availableStock = stockFor(product, line.color, orderForm.location);
+        const rawStock = stockFor(product, line.color, orderForm.location);
+        const locId = orderForm.location || defaultLocation?._id || "";
+        const key = `${line.product}_${line.color || ""}_${locId}`;
+        const alreadyAllocated = editingGroup ? (alreadyAllocatedMap.get(key) || 0) : 0;
+        const effectiveStock = rawStock + alreadyAllocated;
+
         const qty = Number(line.quantity) || 0;
 
-        if (availableStock <= 0) {
-          alert(
-            `Item out of stock / No stock in this location for ${product.name}${
-              line.color ? ` (${line.color})` : ""
-            }.`,
-          );
+        if (effectiveStock <= 0) {
+          alert(`Item out of stock / No stock in this location for ${product.name}${line.color ? ` (${line.color})` : ""}.`);
           return;
         }
 
-        if (qty > availableStock) {
-          alert(
-            `Insufficient stock for ${product.name}${
-              line.color ? ` (${line.color})` : ""
-            }. Only ${availableStock} available in this location.`,
-          );
+        if (qty > effectiveStock) {
+          alert(`Insufficient stock for ${product.name}${line.color ? ` (${line.color})` : ""}. Only ${effectiveStock} available in this location.`);
           return;
         }
       }
@@ -617,6 +956,7 @@ export default function Sales({ initialSearch, openFormOnLoad }) {
         orderDate: orderForm.orderDate || todayStr(),
         location: orderForm.location || defaultLocation?._id,
         notes: orderForm.notes,
+        invoiceRemarks: orderForm.invoiceRemarks || "",
         deliveryPartner: orderForm.deliveryPartner || undefined,
       };
 
@@ -650,8 +990,6 @@ export default function Sales({ initialSearch, openFormOnLoad }) {
       });
 
       const baseId = resolveOrderId();
-      const trimmedBillNo = (orderForm.billNo || "").trim();
-      const hasBill = Boolean(trimmedBillNo) || Boolean(orderForm.billIssued);
 
       if (editingGroup) {
         const currentIds = new Set(lines.map((l) => l._id).filter(Boolean));
@@ -677,22 +1015,21 @@ export default function Sales({ initialSearch, openFormOnLoad }) {
           );
         }
 
-        const origBillLineIdx = editingGroup.lines.findIndex((l) =>
-          Boolean(l.billNo),
-        );
-        const targetBillLineIdx =
-          origBillLineIdx >= 0
-            ? Math.min(origBillLineIdx, lines.length - 1)
-            : 0;
-
         const linePromises = lines.map((line, i) => {
           const lineOrderId = i === 0 ? baseId : `${baseId}-line-${i + 1}`;
-          const isBillLine = hasBill && i === targetBillLineIdx;
 
           const linePayload = {
             ...shared,
-            billIssued: isBillLine,
-            billNo: isBillLine && trimmedBillNo ? trimmedBillNo : undefined,
+            billIssued:
+              Boolean(orderForm.billIssued) &&
+              (editingGroup.lines.findIndex((l) => Boolean(l.billNo)) === i ||
+                (editingGroup.lines.every((l) => !l.billNo) && i === 0)),
+            billNo:
+              Boolean(orderForm.billIssued) &&
+              (editingGroup.lines.findIndex((l) => Boolean(l.billNo)) === i ||
+                (editingGroup.lines.every((l) => !l.billNo) && i === 0))
+                ? (orderForm.billNo || "").trim() || undefined
+                : undefined,
             orderId: lineOrderId,
             product: line.product,
             color: line.color || undefined,
@@ -723,12 +1060,13 @@ export default function Sales({ initialSearch, openFormOnLoad }) {
         await Promise.all(linePromises);
       } else {
         const linePromises = lines.map((line, i) => {
-          const isBillLine = hasBill && i === 0;
-
           const linePayload = {
             ...shared,
-            billIssued: isBillLine,
-            billNo: isBillLine && trimmedBillNo ? trimmedBillNo : undefined,
+            billIssued: Boolean(orderForm.billIssued) && i === 0,
+            billNo:
+              Boolean(orderForm.billIssued) && i === 0
+                ? (orderForm.billNo || "").trim() || undefined
+                : undefined,
             orderId: i === 0 ? baseId : `${baseId}-line-${i + 1}`,
             product: line.product,
             color: line.color || undefined,
@@ -824,31 +1162,46 @@ export default function Sales({ initialSearch, openFormOnLoad }) {
     {
       key: "orderCustomer",
       header: "Order / Customer",
-      render: (r) => (
-        <div className="min-w-[180px] max-w-[230px]">
-          <div className="flex items-center gap-2 mb-0.5">
-            <span className="font-normal text-sm text-gray-600">
-              {baseOrderId(r.primary.orderId) || "—"}
-            </span>
+      render: (r) => {
+        const isExchange = /exchange/i.test(
+          `${r.primary.notes || ""} ${r.primary.invoiceRemarks || ""} ${r.primary.orderId || ""}`
+        );
 
-            {r.primary.billNo && (
-              <span className="text-[10px] text-gray-500 border-gray-700 border rounded-full px-2 py-0.6 font-medium">
-                {r.primary.billNo}
+        return (
+          <div className="min-w-[180px] max-w-[230px]">
+            <div className="flex items-center gap-2 mb-0.5">
+              <span className="font-normal text-sm text-gray-600">
+                {baseOrderId(r.primary.orderId) || "—"}
               </span>
+
+              {isExchange && (
+                <Repeat
+                  size={13}
+                  className="text-moss shrink-0"
+                  title="Exchanged order"
+                  aria-label="Exchanged order"
+                />
+              )}
+
+              {r.primary.billNo && (
+                <span className="text-[10px] text-gray-500 border-gray-700 border rounded-full px-2 py-0.6 font-medium">
+                  {r.primary.billNo}
+                </span>
+              )}
+            </div>
+
+            <div className="font-semibold text-gray-900 truncate">
+              {r.primary.pointOfContact || "Walk-in customer"}
+            </div>
+
+            {r.primary.customerPhone && (
+              <div className="text-xs text-gray-500 truncate">
+                {r.primary.customerPhone}
+              </div>
             )}
           </div>
-
-          <div className="font-semibold text-gray-900 truncate">
-            {r.primary.pointOfContact || "Walk-in customer"}
-          </div>
-
-          {r.primary.customerPhone && (
-            <div className="text-xs text-gray-500 truncate">
-              {r.primary.customerPhone}
-            </div>
-          )}
-        </div>
-      ),
+        );
+      },
     },
 
     {
@@ -974,10 +1327,7 @@ export default function Sales({ initialSearch, openFormOnLoad }) {
       key: "notes",
       header: "Notes",
       render: (r) => (
-        <span
-          className="block max-w-[160px] truncate text-xs text-muted"
-          title={r.primary.notes || ""}
-        >
+        <span className="block max-w-[160px] text-[12px] leading-3.5 text-muted whitespace-normal break-words">
           {r.primary.notes || "—"}
         </span>
       ),
@@ -987,7 +1337,29 @@ export default function Sales({ initialSearch, openFormOnLoad }) {
       key: "actions",
       header: "",
       render: (r) => (
-        <div className="flex gap-2 whitespace-nowrap">
+        <div className="flex gap-2 whitespace-nowrap items-center">
+          <button
+            onClick={(e) => {
+              e.stopPropagation();
+              handleViewLogs(r);
+            }}
+            className="text-muted hover:text-ink"
+            title="View audit logs"
+          >
+            <History size={15} />
+          </button>
+
+          <button
+            onClick={(e) => {
+              e.stopPropagation();
+              handleExchange(r);
+            }}
+            className="text-muted hover:text-moss"
+            title="Process Exchange"
+          >
+            <Repeat size={15} />
+          </button>
+
           <button
             onClick={(e) => {
               e.stopPropagation();
@@ -1026,8 +1398,8 @@ export default function Sales({ initialSearch, openFormOnLoad }) {
   ];
 
   return (
-    <div className="space-y-6 px-2 sm:px-4 lg:px-6">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+    <div className="min-h-[calc(100dvh-5rem)] md:min-h-[calc(100dvh-6rem)] flex flex-col gap-3 px-2 sm:px-4 lg:px-6">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 shrink-0">
         <div>
           <h1 className="font-display text-xl sm:text-2xl text-ink">
             Sales orders
@@ -1050,6 +1422,7 @@ export default function Sales({ initialSearch, openFormOnLoad }) {
               if (showForm) {
                 cancelForm();
               } else {
+                fetchProducts().then(setProducts);
                 setShowForm(true);
                 window.scrollTo({
                   top: 0,
@@ -1069,7 +1442,7 @@ export default function Sales({ initialSearch, openFormOnLoad }) {
         <form
           onSubmit={handleSubmit}
           onKeyDown={focusNextOnEnter}
-          className="bg-card border border-line rounded-lg p-5 space-y-4 w-full"
+          className="bg-card border border-line rounded-lg p-5 space-y-4 w-full shrink-0  overflow-y-auto"
         >
           <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-5 gap-3">
             <input
@@ -1086,12 +1459,25 @@ export default function Sales({ initialSearch, openFormOnLoad }) {
 
             <select
               value={orderForm.status}
-              onChange={(e) =>
-                setOrderForm({
-                  ...orderForm,
-                  status: e.target.value,
-                })
-              }
+              onChange={(e) => {
+                const nextStatus = e.target.value;
+                const isReturnStatus =
+                  nextStatus === "Returning" || nextStatus === "Returned";
+                setOrderForm((prev) => ({
+                  ...prev,
+                  status: nextStatus,
+                  deliveryFeeCharged: isReturnStatus
+                    ? 0
+                    : prev.deliveryFeeCharged,
+                  deliveryCost:
+                    isReturnStatus && prev.deliveryCost !== ""
+                      ? round2(
+                          (Number(prev.deliveryCost) || 0) *
+                            (Number(returnDeliveryMultiplier) || 0),
+                        )
+                      : prev.deliveryCost,
+                }));
+              }}
               className={`px-3 py-2 text-sm rounded-md font-medium border-0 ${
                 STATUS_TONE[orderForm.status] ||
                 "bg-paper text-ink border border-line"
@@ -1169,11 +1555,15 @@ export default function Sales({ initialSearch, openFormOnLoad }) {
               <button
                 type="button"
                 onClick={() => {
+                  const nextIssued = !orderForm.billIssued;
                   setOrderForm((prev) => ({
                     ...prev,
-                    billIssued: !prev.billIssued,
+                    billIssued: nextIssued,
                     billNo: prev.billIssued ? "" : prev.billNo,
                   }));
+                  if (nextIssued) {
+                    loadFiscalYearBills(orderForm.orderDate);
+                  }
                 }}
                 aria-label={orderForm.billIssued ? "Bill enabled" : "Bill disabled"}
                 aria-pressed={orderForm.billIssued}
@@ -1181,7 +1571,7 @@ export default function Sales({ initialSearch, openFormOnLoad }) {
                   focus:outline-none focus-visible:ring-2 focus-visible:ring-moss/30
                   ${
                     orderForm.billIssued
-                      ? "border-moss bg-moss shadow-sm"
+                      ? "border-success bg-success shadow-sm"
                       : "border-gray-300 bg-gray-200 hover:bg-gray-300"
                   }
                 `}
@@ -1200,19 +1590,26 @@ export default function Sales({ initialSearch, openFormOnLoad }) {
             </div>
 
             {orderForm.billIssued && (
-              <input
-                type="text"
-                placeholder="Enter bill number"
-                value={orderForm.billNo || ""}
-                onChange={(e) =>
-                  setOrderForm((prev) => ({
-                    ...prev,
-                    billNo: e.target.value.toUpperCase(),
-                  }))
-                }
-                className="w-1/5 px-3 py-2 text-sm bg-paper rounded-md border border-line focus:outline-none focus:border-moss"
-                autoComplete="off"
-              />
+              <div className="space-y-1">
+                <input
+                  type="text"
+                  placeholder={suggestedBillNo}
+                  value={orderForm.billNo || ""}
+                  onChange={(e) =>
+                    setOrderForm((prev) => ({
+                      ...prev,
+                      billNo: e.target.value.toUpperCase(),
+                    }))
+                  }
+                  className="w-36 sm:w-1/5 px-3 py-2 text-sm bg-paper rounded-md border border-line focus:outline-none focus:border-moss"
+                  autoComplete="off"
+                />
+                {duplicateBillExists && (
+                  <p className="text-xs text-clay">
+                    Bill number already exists.
+                  </p>
+                )}
+              </div>
             )}
           </div>
 
@@ -1338,7 +1735,7 @@ export default function Sales({ initialSearch, openFormOnLoad }) {
                     {product && Number(line.quantity) > (availableStock ?? 0) && (
                       <span className="text-clay">
                         {availableStock ?? 0} stock available at location
-                        {line.color ? ` for ${line.color}` : ""}
+                        {line.color ? ` for ${line.color}` : ""} 
                       </span>
                     )}
                   </div>
@@ -1443,8 +1840,20 @@ export default function Sales({ initialSearch, openFormOnLoad }) {
               </div>
             </label>
 
-            <label className="text-xs text-muted flex flex-col gap-1">
-              Delivery fee charged to customer
+            <label
+              className={`text-xs flex flex-col gap-1 min-w-0 ${
+                isDeliveryFeeGreyedOut ? "text-muted/60" : "text-muted"
+              }`}
+              title={
+                isDeliveryFeeGreyedOut
+                  ? "Delivery fee charged to customer (not added)"
+                  : "Delivery fee charged to customer"
+              }
+            >
+              <span className="truncate">
+                Delivery fee charged to customer
+                {isDeliveryFeeGreyedOut ? " (not added)" : ""}
+              </span>
               <input
                 type="number"
                 min="0"
@@ -1457,7 +1866,11 @@ export default function Sales({ initialSearch, openFormOnLoad }) {
                     deliveryFeeCharged: e.target.value,
                   })
                 }
-                className="px-3 py-2 text-sm bg-paper rounded-md border border-line"
+                className={`px-3 py-2 text-sm rounded-md border ${
+                  isDeliveryFeeGreyedOut
+                    ? "bg-gray-200 text-gray-400 border-gray-300 opacity-70"
+                    : "bg-paper border-line"
+                }`}
               />
             </label>
 
@@ -1487,7 +1900,7 @@ export default function Sales({ initialSearch, openFormOnLoad }) {
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
             <input
               placeholder="Customer name"
               value={orderForm.pointOfContact}
@@ -1513,7 +1926,7 @@ export default function Sales({ initialSearch, openFormOnLoad }) {
             />
 
             <input
-              placeholder="Notes"
+              placeholder="Internal notes"
               value={orderForm.notes}
               onChange={(e) =>
                 setOrderForm({
@@ -1521,8 +1934,47 @@ export default function Sales({ initialSearch, openFormOnLoad }) {
                   notes: e.target.value,
                 })
               }
-              className="px-3 py-2 text-sm bg-paper rounded-md border border-line col-span-1 sm:col-span-2"
+              className="px-3 py-2 text-sm bg-paper rounded-md border border-line"
             />
+          </div>
+
+          <div>
+            {!showInvoiceRemarks ? (
+              <button
+                type="button"
+                onClick={() => setShowInvoiceRemarks(true)}
+                className="text-xs text-moss-dark hover:underline"
+              >
+                + Add invoice remarks 
+              </button>
+            ) : (
+              <div className="space-y-1">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs text-muted">Invoice remarks (prints on bill)</span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowInvoiceRemarks(false);
+                      setOrderForm((prev) => ({ ...prev, invoiceRemarks: "" }));
+                    }}
+                    className="text-xs text-clay hover:underline"
+                  >
+                    Remove
+                  </button>
+                </div>
+                <input
+                  placeholder="Enter remarks to print on invoice..."
+                  value={orderForm.invoiceRemarks}
+                  onChange={(e) =>
+                    setOrderForm({
+                      ...orderForm,
+                      invoiceRemarks: e.target.value,
+                    })
+                  }
+                  className="w-full px-3 py-2 text-sm bg-paper rounded-md border border-line"
+                />
+              </div>
+            )}
           </div>
 
           <button
@@ -1548,42 +2000,53 @@ export default function Sales({ initialSearch, openFormOnLoad }) {
             className="w-full px-3 py-2 text-sm bg-paper rounded-md border border-line"
           />
 
-          <div className="grid grid-cols-2 gap-2">
-            <input
-              type="date"
-              value={fromDate}
-              onChange={(e) => {
-                setFromDate(e.target.value);
-                setPage(1);
-              }}
-              className="w-full px-2 py-1.5 text-xs bg-paper rounded-md border border-line"
-            />
+          <div className="grid grid-cols-3 gap-1.5">
+            <label className="min-w-0 flex flex-col gap-0.5 text-[10px] font-medium text-muted">
+          
+              <input
+                type="date"
+                value={fromDate}
+                onChange={(e) => {
+                  setFromDate(e.target.value);
+                  setPage(1);
+                }}
+                aria-label="From date"
+                className="min-w-0 w-full px-1.5 py-1.5 text-[11px] bg-paper rounded-md border border-line text-ink"
+              />
+            </label>
 
-            <input
-              type="date"
-              value={toDate}
-              onChange={(e) => {
-                setToDate(e.target.value);
-                setPage(1);
-              }}
-              className="w-full px-2 py-1.5 text-xs bg-paper rounded-md border border-line"
-            />
+            <label className="min-w-0 flex flex-col gap-0.5 text-[10px] font-medium text-muted">
+             
+              <input
+                type="date"
+                value={toDate}
+                onChange={(e) => {
+                  setToDate(e.target.value);
+                  setPage(1);
+                }}
+                aria-label="To date"
+                className="min-w-0 w-full px-1.5 py-1.5 text-[11px] bg-paper rounded-md border border-line text-ink"
+              />
+            </label>
 
-            <select
-              value={status}
-              onChange={(e) => {
-                setStatus(e.target.value);
-                setPage(1);
-              }}
-              className="col-span-2 w-full px-2 py-1.5 text-xs bg-paper rounded-md border border-line"
-            >
-              <option value="">All Status</option>
-              {STATUSES.map((s) => (
-                <option key={s} value={s}>
-                  {s}
-                </option>
-              ))}
-            </select>
+            <label className="min-w-0 flex flex-col gap-0.5 text-[10px] font-medium text-muted">
+         
+              <select
+                value={status}
+                onChange={(e) => {
+                  setStatus(e.target.value);
+                  setPage(1);
+                }}
+                className="min-w-0 w-full px-1.5 py-1.5 text-[11px] bg-paper rounded-md border border-line text-ink"
+              >
+                <option value="">All Status</option>
+                {STATUSES.map((s) => (
+                  <option key={s} value={s}>
+                    {s}
+                  </option>
+                ))}
+              </select>
+            </label>
           </div>
         </div>
 
@@ -1647,12 +2110,18 @@ export default function Sales({ initialSearch, openFormOnLoad }) {
           </div>
         </div>
 
-        <div className="max-h-[calc(100vh-250px)] overflow-y-auto overflow-x-hidden space-y-1.5 pr-1 overscroll-contain">
+       <div
+          ref={innerScrollRef}
+          className="space-y-1.5 pb-4"
+        >
           {groupedSales.map((r) => {
             const delivery = Number(r.deliveryLine?.deliveryFeeCharged) || 0;
             const total = Number(r.lineTotal || 0) + delivery;
             const billNo = r.lines.find((l) => l.billNo)?.billNo || "";
             const rawDate = r.primary.orderDate || r.primary.createdAt;
+            const isExchange = /exchange/i.test(
+              `${r.primary.notes || ""} ${r.primary.invoiceRemarks || ""} ${r.primary.orderId || ""}`
+            );
 
             const formattedDate = rawDate
               ? new Date(rawDate).toLocaleDateString("en-US", {
@@ -1694,6 +2163,14 @@ export default function Sales({ initialSearch, openFormOnLoad }) {
                           <span className="font-semibold text-xs text-ink truncate">
                             {baseOrderId(r.primary.orderId) || "—"}
                           </span>
+                          {isExchange && (
+                            <Repeat
+                              size={12}
+                              className="text-moss shrink-0"
+                              title="Exchanged order"
+                              aria-label="Exchanged order"
+                            />
+                          )}
                           <span className="text-[9px] text-muted shrink-0">
                             {formattedDate}
                           </span>
@@ -1825,6 +2302,28 @@ export default function Sales({ initialSearch, openFormOnLoad }) {
                     <button
                       onClick={(e) => {
                         e.stopPropagation();
+                        handleViewLogs(r);
+                      }}
+                      className="text-muted hover:text-ink"
+                      title="View audit logs"
+                    >
+                      <History size={14} />
+                    </button>
+
+                    <button
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        handleExchange(r);
+                      }}
+                      className="text-muted hover:text-moss"
+                      title="Process Exchange"
+                    >
+                      <Repeat size={14} />
+                    </button>
+
+                    <button
+                      onClick={(e) => {
+                        e.stopPropagation();
                         printInvoice(r);
                       }}
                       className="text-muted hover:text-ink"
@@ -1865,34 +2364,39 @@ export default function Sales({ initialSearch, openFormOnLoad }) {
               No sales orders match your filters.
             </div>
           )}
-        </div>
 
-        <div className="flex items-center justify-between pt-1">
-          <button
-            type="button"
-            disabled={page <= 1}
-            onClick={() => setPage((p) => Math.max(1, p - 1))}
-            className="px-3 py-1.5 text-xs rounded-md border border-line bg-paper disabled:opacity-40"
-          >
-            Previous
-          </button>
+          {groupedSales.length > 0 && (
+            <div className="flex items-center justify-between pt-2 pb-1">
+              <button
+                type="button"
+                disabled={page <= 1}
+                onClick={() => setPage((p) => Math.max(1, p - 1))}
+                className="px-3 py-1.5 text-xs rounded-md border border-line bg-paper disabled:opacity-40"
+              >
+                Previous
+              </button>
 
-          <span className="text-[10px] text-muted">
-            Page {page} of {pages || 1}
-          </span>
+              <span className="text-[10px] text-muted">
+                Page {page} of {pages || 1}
+              </span>
 
-          <button
-            type="button"
-            disabled={page >= pages}
-            onClick={() => setPage((p) => Math.min(pages, p + 1))}
-            className="px-3 py-1.5 text-xs rounded-md border border-line bg-paper disabled:opacity-40"
-          >
-            Next
-          </button>
+              <button
+                type="button"
+                disabled={page >= pages}
+                onClick={() => setPage((p) => Math.min(pages, p + 1))}
+                className="px-3 py-1.5 text-xs rounded-md border border-line bg-paper disabled:opacity-40"
+              >
+                Next
+              </button>
+            </div>
+          )}
         </div>
       </div>
 
-      <div className="hidden md:block w-full overflow-x-auto min-w-full">
+      <div
+        ref={desktopTableRef}
+        className="hidden md:block w-full min-w-full overscroll-contain"
+      >
         <DataTable
           columns={columns}
           rows={groupedSales}
@@ -1943,25 +2447,33 @@ export default function Sales({ initialSearch, openFormOnLoad }) {
                 </div>
               )}
 
-              <input
-                type="date"
-                value={fromDate}
-                onChange={(e) => {
-                  setFromDate(e.target.value);
-                  setPage(1);
-                }}
-                className="text-sm bg-paper rounded-md border border-line px-3 py-1.5"
-              />
+              <label className="flex items-center gap-1.5 text-xs text-muted">
+                
+                <input
+                  type="date"
+                  value={fromDate}
+                  onChange={(e) => {
+                    setFromDate(e.target.value);
+                    setPage(1);
+                  }}
+                  aria-label="From date"
+                  className="text-sm bg-paper rounded-md border border-line px-3 py-1.5 text-ink"
+                />
+              </label>
 
-              <input
-                type="date"
-                value={toDate}
-                onChange={(e) => {
-                  setToDate(e.target.value);
-                  setPage(1);
-                }}
-                className="text-sm bg-paper rounded-md border border-line px-3 py-1.5"
-              />
+              <label className="flex items-center gap-1.5 text-xs text-muted">
+               
+                <input
+                  type="date"
+                  value={toDate}
+                  onChange={(e) => {
+                    setToDate(e.target.value);
+                    setPage(1);
+                  }}
+                  aria-label="To date"
+                  className="text-sm bg-paper rounded-md border border-line px-3 py-1.5 text-ink"
+                />
+              </label>
 
               <select
                 value={status}
@@ -1986,6 +2498,63 @@ export default function Sales({ initialSearch, openFormOnLoad }) {
           emptyLabel="No sales orders match your filters."
         />
       </div>
+
+      {/* AUDIT LOGS MODAL */}
+      {logsModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+          <div className="bg-card border border-line rounded-lg max-w-lg w-full p-5 space-y-4 shadow-lg">
+            <div className="flex items-center justify-between border-b border-line pb-3">
+              <h3 className="font-display text-lg text-ink">Order Audit Logs</h3>
+              <button
+                onClick={() => setLogsModalOpen(false)}
+                className="text-muted hover:text-ink"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <div className="max-h-80 overflow-y-auto space-y-2 pr-1">
+              {loadingLogs ? (
+                <p className="text-center text-sm text-muted py-6">Loading logs…</p>
+              ) : activeLogs.length > 0 ? (
+                activeLogs.map((log) => (
+                  <div
+                    key={log._id}
+                    className="bg-paper border border-line rounded-md p-3 text-xs space-y-1"
+                  >
+                    <div className="flex items-center justify-between font-medium">
+                      <span className="text-moss-dark uppercase tracking-wide">
+                        {log.action}
+                      </span>
+                      <span className="text-muted">
+                        {new Date(log.createdAt).toLocaleString()}
+                      </span>
+                    </div>
+                    <p className="text-ink">{log.changes}</p>
+                    <p className="text-[10px] text-muted">
+                      Performed by: <span className="font-medium">{log.performedBy}</span>
+                    </p>
+                  </div>
+                ))
+              ) : (
+                <p className="text-center text-sm text-muted py-6">
+                  No change history found for this order.
+                </p>
+              )}
+            </div>
+
+            <div className="flex justify-end pt-2 border-t border-line">
+              <button
+                type="button"
+                onClick={() => setLogsModalOpen(false)}
+                className="bg-ink text-paper text-sm px-4 py-2 rounded-md hover:bg-moss-dark transition-colors"
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

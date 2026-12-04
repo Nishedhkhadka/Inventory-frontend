@@ -364,7 +364,13 @@ export default function Header({ view, onNavigate, onOpenSearch }) {
         )}
       </div>
 
-      <div className="flex items-center gap-2 shrink-0">
+      <div
+        className={
+          view === "sales"
+            ? "fixed top-4 right-4 sm:right-6 z-[9999] flex items-center gap-2 shrink-0"
+            : "flex items-center gap-2 shrink-0"
+        }
+      >
         <button
           onClick={onOpenSearch}
           className="flex items-center gap-2 text-sm text-muted bg-transparent border border-line rounded-md px-2.5 sm:px-3 py-1.5 hover:border-moss hover:text-ink transition-colors"
@@ -386,4 +392,3 @@ export default function Header({ view, onNavigate, onOpenSearch }) {
     </div>
   );
 }
-
