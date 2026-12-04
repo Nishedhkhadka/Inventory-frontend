@@ -3,6 +3,7 @@ import { useEffect, useState, useCallback, useMemo, useRef } from "react";
 import {
   fetchSales,
   createSale,
+  createBatchSales,
   updateSale,
   deleteSale,
   salesExportUrl,
@@ -208,8 +209,11 @@ export default function Sales({
   // LOAD SALES, PRODUCTS & LOCATIONS
   // ---------------------------------------------------------
 
+  const loadProducts = useCallback(() => {
+    fetchProducts().then(setProducts).catch(() => {});
+  }, []);
+
   const load = useCallback(() => {
-    fetchProducts().then(setProducts);
     fetchSales({
       search,
       status,
@@ -247,6 +251,7 @@ export default function Sales({
   }, []);
 
   useEffect(() => {
+    loadProducts();
     fetchLocations().then((locs) => {
       setLocations(locs);
       const def = locs.find((l) => l.isDefault) || locs[0];
@@ -263,7 +268,7 @@ export default function Sales({
         }
       })
       .catch(() => {});
-  }, []);
+  }, [loadProducts]);
 
   useEffect(() => {
     const stored = localStorage.getItem("zeno-delivery-partners");
@@ -290,10 +295,10 @@ export default function Sales({
 
   useEffect(() => {
     if (openFormOnLoad) {
-      fetchProducts().then(setProducts);
+      loadProducts();
       window.scrollTo({ top: 0, behavior: "smooth" });
     }
-  }, [openFormOnLoad]);
+  }, [openFormOnLoad, loadProducts]);
 
   // ---------------------------------------------------------
   // EXPORT SALES SHEET (Authenticated Blob Download)
@@ -768,6 +773,7 @@ export default function Sales({
     });
 
     load();
+    loadProducts();
   };
 
   // ---------------------------------------------------------
@@ -775,7 +781,7 @@ export default function Sales({
   // ---------------------------------------------------------
 
   const startEdit = (group) => {
-    fetchProducts().then(setProducts);
+    loadProducts();
     setEditingGroup(group);
     setOrderDiscount("");
 
@@ -890,6 +896,7 @@ export default function Sales({
     setShowForm(true);
     window.scrollTo({ top: 0, behavior: "smooth" });
     load();
+    loadProducts();
   };
 
   const cancelForm = () => {
@@ -1099,43 +1106,38 @@ export default function Sales({
 
         await Promise.all(linePromises);
       } else {
-        const linePromises = lines.map((line, i) => {
-          const isBillLine = Boolean(cleanedBillNo) && i === 0;
-          const linePayload = {
-            ...shared,
-            billIssued: isBillLine,
-            billNo: isBillLine ? cleanedBillNo : null,
-            orderId: i === 0 ? baseId : `${baseId}-line-${i + 1}`,
-            product: line.product,
-            color: line.color || undefined,
-            quantity: Number(line.quantity),
-            unitPrice: Number(line.unitPrice),
-            lineTotal: finalLineTotals[i],
-            deliveryPartner:
-              i === 0 ? orderForm.deliveryPartner || undefined : undefined,
-            deliveryFeeCharged:
-              i === 0
-                ? orderForm.deliveryFeeCharged === ""
-                  ? 0
-                  : Number(orderForm.deliveryFeeCharged)
-                : null,
-            deliveryCost:
-              i === 0
-                ? orderForm.deliveryCost === ""
-                  ? 0
-                  : Number(orderForm.deliveryCost)
-                : 0,
-          };
+        const batchLines = lines.map((line, i) => ({
+          billIssued: Boolean(cleanedBillNo) && i === 0,
+          billNo: Boolean(cleanedBillNo) && i === 0 ? cleanedBillNo : null,
+          orderId: i === 0 ? baseId : `${baseId}-line-${i + 1}`,
+          product: line.product,
+          color: line.color || undefined,
+          quantity: Number(line.quantity),
+          unitPrice: Number(line.unitPrice),
+          lineTotal: finalLineTotals[i],
+          deliveryPartner:
+            i === 0 ? orderForm.deliveryPartner || undefined : undefined,
+          deliveryFeeCharged:
+            i === 0
+              ? orderForm.deliveryFeeCharged === ""
+                ? 0
+                : Number(orderForm.deliveryFeeCharged)
+              : null,
+          deliveryCost:
+            i === 0
+              ? orderForm.deliveryCost === ""
+                ? 0
+                : Number(orderForm.deliveryCost)
+              : 0,
+        }));
 
-          return createSale(linePayload);
-        });
-
-        await Promise.all(linePromises);
+        await createBatchSales({ shared, lines: batchLines });
       }
 
       cancelForm();
       setPage(1);
       load();
+      loadProducts();
     } catch (err) {
       alert(err.response?.data?.message || err.message);
     } finally {
@@ -1462,7 +1464,7 @@ export default function Sales({
               if (showForm) {
                 cancelForm();
               } else {
-                fetchProducts().then(setProducts);
+                loadProducts();
                 setShowForm(true);
                 window.scrollTo({
                   top: 0,
