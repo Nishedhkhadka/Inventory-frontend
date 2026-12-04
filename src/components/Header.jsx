@@ -400,7 +400,7 @@ export default function Header({ view, onNavigate, onOpenSearch }) {
       >
         <button
           onClick={onOpenSearch}
-          className="zeno-mobile-liquid-search flex items-center gap-2 text-sm text-ink sm:text-muted bg-transparent sm:border sm:border-line sm:rounded-md px-2.5 sm:px-3 py-2 sm:py-1.5 hover:border-moss hover:text-ink transition-colors"
+          className="zeno-mobile-liquid-search flex items-center justify-center gap-2 text-sm text-ink sm:text-muted bg-transparent sm:border sm:border-line sm:rounded-md w-9 h-9 sm:w-auto sm:h-auto p-0 sm:px-3 sm:py-1.5 hover:border-moss hover:text-ink transition-colors"
         >
           <Search size={15} />
           <span className="hidden lg:inline">Search everything…</span>
@@ -411,9 +411,9 @@ export default function Header({ view, onNavigate, onOpenSearch }) {
 
         <button
           onClick={() => onNavigate("sales", null, { openForm: true })}
-          className="flex items-center gap-1.5 bg-ink text-paper text-sm px-3 py-1.5 rounded-md hover:bg-moss-dark transition-colors"
+          className="flex items-center justify-center gap-1.5 bg-ink text-paper text-sm w-9 h-9 sm:w-auto sm:h-auto p-0 sm:px-3 sm:py-1.5 rounded-full sm:rounded-md hover:bg-moss-dark transition-colors"
         >
-          <Plus size={14} /> <span className="hidden sm:inline">New sale</span>
+          <Plus size={15} className="sm:w-3.5 sm:h-3.5" /> <span className="hidden sm:inline">New sale</span>
         </button>
       </div>
     </div>
