@@ -3,7 +3,7 @@ import {
   BadgePlusIcon,
   Wallet,
   UploadCloud,
-  PackageCheck,
+  Package,
   Settings,
   Building2,
   LogOut,
@@ -19,7 +19,7 @@ const PRIMARY_MOBILE_KEYS = ["dashboard", "sales", "packaging", "inventory"];
 const STANDARD_NAV_ITEMS = [
   { key: "dashboard", label: "Dashboard", icon: Home },
   { key: "sales", label: "Sales orders", icon: BadgePlusIcon },
-  { key: "packaging", label: "Packaging", icon: PackageCheck },
+  { key: "packaging", label: "Packaging", icon: Package },
   { key: "inventory", label: "Inventory", icon: Warehouse },
   { key: "contacts", label: "Contacts", icon: Building2 },
   { key: "import", label: "Import data", icon: UploadCloud },
@@ -58,7 +58,7 @@ export default function Sidebar({
     ? [
         { key: "dashboard", label: "Dashboard", icon: Home },
         { key: "sales", label: "Sales orders", icon: BadgePlusIcon },
-        { key: "packaging", label: "Packaging", icon: PackageCheck },
+        { key: "packaging", label: "Packaging", icon: Package },
         { key: "expenses", label: "Expenses", icon: Wallet },
         { key: "inventory", label: "Inventory", icon: Warehouse },
         { key: "contacts", label: "Contacts", icon: Building2 },
