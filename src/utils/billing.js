@@ -1,6 +1,5 @@
 import { formatDate, todayStr } from "./dateFmt";
 import { formatMoneyText } from "./currency";
-import { fetchBusinessProfile } from "../api/businessProfile";
 
 export const DEFAULT_BUSINESS_PROFILE = {
   companyName: "Zeno",
@@ -14,34 +13,31 @@ export const DEFAULT_BUSINESS_PROFILE = {
   invoiceNote: "",
 };
 
-let cachedProfile = { ...DEFAULT_BUSINESS_PROFILE };
-
-export function loadCachedBusinessProfile() {
-  fetchBusinessProfile()
-    .then((data) => {
-      if (data) {
-        cachedProfile = { ...DEFAULT_BUSINESS_PROFILE, ...data };
-      }
-    })
-    .catch(() => {});
-  return cachedProfile;
-}
-
 export function getBusinessProfile() {
-  return cachedProfile;
-}
+  if (typeof window === "undefined") return { ...DEFAULT_BUSINESS_PROFILE };
 
-loadCachedBusinessProfile();
+  try {
+    const raw = localStorage.getItem("zeno-business-profile");
+    return { ...DEFAULT_BUSINESS_PROFILE, ...(raw ? JSON.parse(raw) : {}) };
+  } catch {
+    return { ...DEFAULT_BUSINESS_PROFILE };
+  }
+}
 
 export function saveBusinessProfile(profile) {
   if (typeof window === "undefined") return;
-  cachedProfile = { ...DEFAULT_BUSINESS_PROFILE, ...(profile || {}) };
+  localStorage.setItem(
+    "zeno-business-profile",
+    JSON.stringify({ ...DEFAULT_BUSINESS_PROFILE, ...(profile || {}) }),
+  );
 }
 
 // Strips sub-line suffixes
 export function baseOrderId(id) {
   return (id || "").replace(/(-line-\d+|-L\d+|-line\d+)$/i, "");
 }
+
+const round2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
 
 // Invoice calculation & generation logic
 export function generateInvoiceHtml(group) {
@@ -50,22 +46,50 @@ export function generateInvoiceHtml(group) {
   const invoiceDate = formatDate(group.primary.orderDate || todayStr());
   const cleanOrderId = baseOrderId(group.primary.orderId) || "";
 
-  const subtotalValue = group.lines.reduce(
-    (sum, line) =>
-      sum + (Number(line.quantity) || 0) * (Number(line.unitPrice) || 0),
-    0,
+  const normalizedLines = group.lines.map((line) => {
+    const qty = Number(line.quantity) || 0;
+    const baseUnitPrice = Number(line.unitPrice) || 0;
+    const regularAmount = round2(qty * baseUnitPrice);
+    const hasLineTotal =
+      line.lineTotal !== null &&
+      line.lineTotal !== undefined &&
+      line.lineTotal !== "";
+    const actualAmount = hasLineTotal
+      ? round2(Number(line.lineTotal) || 0)
+      : regularAmount;
+
+    const soldAboveRetail = actualAmount > regularAmount;
+    const displayRate = soldAboveRetail && qty > 0
+      ? round2(actualAmount / qty)
+      : baseUnitPrice;
+    const displayAmount = soldAboveRetail ? actualAmount : regularAmount;
+
+    return {
+      ...line,
+      qty,
+      regularAmount,
+      actualAmount,
+      displayRate,
+      displayAmount,
+      soldAboveRetail,
+    };
+  });
+
+  const subtotalValue = round2(
+    normalizedLines.reduce((sum, line) => sum + line.displayAmount, 0),
   );
 
-  const discountedSubtotal = group.lines.reduce(
-    (sum, line) => sum + (Number(line.lineTotal) || 0),
-    0,
+  const discountedSubtotal = round2(
+    normalizedLines.reduce((sum, line) => sum + line.actualAmount, 0),
   );
 
-  const discountValue = Math.max(0, subtotalValue - discountedSubtotal);
+  const discountValue = Math.max(0, round2(subtotalValue - discountedSubtotal));
 
   // Delivery Fee Charged to customer
   const deliveryFee = Number(group.deliveryLine?.deliveryFeeCharged) || 0;
-  const grandTotalValue = Math.max(0, discountedSubtotal + deliveryFee);
+  const deliveryPartner = group.deliveryLine?.deliveryPartner || "—";
+
+  const grandTotalValue = Math.max(0, round2(discountedSubtotal + deliveryFee));
   const billNo = String(billSource.billNo || "").trim();
 
   // Dynamic QR Code URL containing Order ID
@@ -75,25 +99,25 @@ export function generateInvoiceHtml(group) {
       )}`
     : "";
 
-  const rows = group.lines
+  const rows = normalizedLines
     .map((line, idx) => {
-      const lineAmount =
-        (Number(line.quantity) || 0) * (Number(line.unitPrice) || 0);
-
       return `
       <tr>
         <td>${idx + 1}</td>
         <td>${line.product?.name || "Product"}${
           line.color ? ` (${line.color})` : ""
         }</td>
-        <td>${Number(line.quantity) || 0}</td>
-        <td>${formatMoneyText(Number(line.unitPrice) || 0)}</td>
-        <td>${formatMoneyText(lineAmount)}</td>
+        <td>${line.qty}</td>
+        <td>${formatMoneyText(line.displayRate)}</td>
+        <td>${formatMoneyText(line.displayAmount)}</td>
       </tr>`;
     })
     .join("");
 
-  const addressText = (profile.address || "").trim();
+  const addressLines = (profile.address || "")
+    .split(/\n|,/)
+    .map((line) => line.trim())
+    .filter(Boolean);
 
   return `<!DOCTYPE html>
 <html>
@@ -129,21 +153,21 @@ export function generateInvoiceHtml(group) {
     }
 
     .logo {
-      width: 120px;
-      height: 65px;
+      width: 55px;
+      height: 55px;
       object-fit: contain;
-      margin-bottom: 1px; 
+      margin-bottom: 5px;
     }
 
     .company-name {
       font-size: 22px;
-      font-weight: light;
+      font-weight: bold;
       margin: 0;
     }
 
     .company-details {
       font-size: 12px;
-      line-height: 1.4;
+      line-height: 1.5;
       margin-top: 3px;
     }
 
@@ -283,7 +307,7 @@ export function generateInvoiceHtml(group) {
     .signatures {
       display: flex;
       justify-content: space-between;
-      margin-top: 45px;
+      margin-top: 55px;
     }
 
     .signature {
@@ -293,10 +317,9 @@ export function generateInvoiceHtml(group) {
       padding-top: 5px;
     }
 
-    /* FOOTER */
     .footer {
       text-align: center;
-      margin-top: 25px;
+      margin-top: 20px;
       font-size: 11px;
     }
 
@@ -342,17 +365,33 @@ export function generateInvoiceHtml(group) {
       </div>
 
       ${
-        addressText
+        addressLines
           ? `<div class="company-details">
-              ${addressText}
+              ${addressLines}
             </div>`
           : ""
       }
 
       ${
-        profile.phone || profile.email || profile.website
+        profile.phone
           ? `<div class="company-details">
-              ${[profile.phone, profile.email, profile.website].filter(Boolean).join(" | ")}
+              ${profile.phone}
+            </div>`
+          : ""
+      }
+
+      ${
+        profile.email
+          ? `<div class="company-details">
+              ${profile.email}
+            </div>`
+          : ""
+      }
+
+      ${
+        profile.website
+          ? `<div class="company-details">
+              ${profile.website}
             </div>`
           : ""
       }
@@ -501,14 +540,28 @@ export function generateInvoiceHtml(group) {
     </div>
 
 
-    <!-- OPTIONAL INVOICE REMARKS -->
+    <!-- NOTES -->
 
     ${
-      group.primary.invoiceRemarks
+      group.primary.notes || profile.invoiceNote
         ? `<div class="notes">
-            <strong>Remarks:</strong>
-            ${group.primary.invoiceRemarks}
-           </div>`
+
+            ${
+              group.primary.notes
+                ? `<strong>Remarks:</strong>
+                   ${group.primary.notes}`
+                : ""
+            }
+
+            ${
+              profile.invoiceNote
+                ? `<div style="margin-top: 4px;">
+                    ${profile.invoiceNote}
+                   </div>`
+                : ""
+            }
+
+          </div>`
         : ""
     }
 
@@ -527,8 +580,9 @@ export function generateInvoiceHtml(group) {
 
     </div>
 
+
     <div class="footer">
-      ${profile.invoiceNote || "Thank you for your business."}
+      Thank you for your business.
     </div>
 
   </div>

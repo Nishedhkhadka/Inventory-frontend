@@ -8,7 +8,7 @@ import { groupPendingPackages } from "../utils/packaging";
 
 const REFRESH_MS = 60000;
 const ROTATE_MS = 9000;
-const GREETING_MS = 3000;
+const GREETING_MS = 3500;
 
 function todayStr() {
   return new Date().toISOString().slice(0, 10);
