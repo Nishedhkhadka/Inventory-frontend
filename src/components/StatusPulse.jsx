@@ -8,7 +8,7 @@ import { groupPendingPackages } from "../utils/packaging";
 
 const REFRESH_MS = 60000;
 const ROTATE_MS = 9000;
-const GREETING_MS = 3500;
+const GREETING_MS = 3000;
 
 function todayStr() {
   return new Date().toISOString().slice(0, 10);
@@ -32,28 +32,22 @@ function startOfMonthStr() {
 function getTimeOfDayGreeting() {
   const hour = new Date().getHours();
 
-  if (hour >= 5 && hour < 12) {
-    return {
-      text: "शुभ बिहानी",
-      period: "morning",
-    };
+  if (hour >= 5 && hour < 7) {
+    return { text: "शुभ बिहानी", period: "early-morning" };
   }
-  if (hour >= 12 && hour < 17) {
-    return {
-      text: "शुभ दिउँसो",
-      period: "afternoon",
-    };
+  if (hour >= 7 && hour < 12) {
+    return { text: "शुभ बिहानी", period: "morning" };
+  }
+  if (hour >= 12 && hour < 14) {
+    return { text: "शुभ मध्यान्ह", period: "midday" };
+  }
+  if (hour >= 14 && hour < 17) {
+    return { text: "शुभ अपराह्न", period: "afternoon" };
   }
   if (hour >= 17 && hour < 21) {
-    return {
-      text: "शुभ सन्ध्या",
-      period: "evening",
-    };
+    return { text: "शुभ सन्ध्या", period: "evening" };
   }
-  return {
-    text: "शुभ रात्री",
-    period: "night",
-  };
+  return { text: "शुभ रात्री", period: "night" };
 }
 
 // Maps WMO weather codes + time of day to a single icon type:

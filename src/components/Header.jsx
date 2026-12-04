@@ -16,8 +16,10 @@ const TITLES = {
 
 function getTimeGreeting(date = new Date()) {
   const hour = date.getHours();
-  if (hour >= 5 && hour < 12) return "शुभ बिहानी";
-  if (hour >= 12 && hour < 17) return "शुभ दिउँसो";
+  if (hour >= 5 && hour < 7) return "शुभ बिहानी";
+  if (hour >= 7 && hour < 12) return "शुभ बिहानी";
+  if (hour >= 12 && hour < 14) return "शुभ मध्यान्ह";
+  if (hour >= 14 && hour < 17) return "शुभ अपराह्न";
   if (hour >= 17 && hour < 21) return "शुभ सन्ध्या";
   return "शुभ रात्री";
 }
