@@ -317,6 +317,31 @@ export default function Header({ view, onNavigate, onOpenSearch }) {
           padding-top: 1px;
           padding-bottom: 1px;
         }
+        @media (max-width: 639px) {
+          .zeno-mobile-liquid-search {
+            background: rgba(255, 255, 255, 0.45);
+            backdrop-filter: blur(20px) saturate(190%);
+            -webkit-backdrop-filter: blur(20px) saturate(190%);
+            border: 1px solid rgba(255, 255, 255, 0.65);
+            border-radius: 999px;
+            box-shadow:
+              0 2px 0 0 rgba(255, 255, 255, 0.80) inset,
+              0 -1px 0 0 rgba(0, 0, 0, 0.06) inset,
+              0 8px 24px rgba(0, 0, 0, 0.12);
+            transition: transform 0.18s cubic-bezier(0.34, 1.56, 0.64, 1), background 0.2s ease, border-color 0.2s ease;
+          }
+          .zeno-mobile-liquid-search:active {
+            transform: scale(0.95);
+            transition-duration: 0.08s;
+          }
+        }
+        @media (prefers-reduced-transparency: reduce) {
+          .zeno-mobile-liquid-search {
+            background: rgba(255, 255, 255, 0.92);
+            backdrop-filter: none;
+            -webkit-backdrop-filter: none;
+          }
+        }
         @media (prefers-reduced-motion: reduce) {
           .zeno-hdr-sun,
           .zeno-hdr-moon,
@@ -324,8 +349,10 @@ export default function Header({ view, onNavigate, onOpenSearch }) {
           .zeno-hdr-rain-1,
           .zeno-hdr-rain-2,
           .zeno-hdr-rain-3,
-          .zeno-hdr-thunder {
+          .zeno-hdr-thunder,
+          .zeno-mobile-liquid-search {
             animation: none;
+            transition-duration: 0.01ms !important;
           }
         }
       `}</style>
@@ -366,16 +393,16 @@ export default function Header({ view, onNavigate, onOpenSearch }) {
 
       <div
         className={
-          view === "sales"
+          view === "sales" || view === "expenses" || view === "dashboard" || view === "packaging" || view === "inventory" || view === "contacts" || view === "import" || view === "users"
             ? "fixed top-4 right-4 sm:right-6 z-[9999] flex items-center gap-2 shrink-0"
             : "flex items-center gap-2 shrink-0"
         }
       >
         <button
           onClick={onOpenSearch}
-          className="flex items-center gap-2 text-sm text-muted bg-transparent border border-line rounded-md px-2.5 sm:px-3 py-1.5 hover:border-moss hover:text-ink transition-colors"
+          className="zeno-mobile-liquid-search flex items-center gap-2 text-sm text-ink sm:text-muted bg-transparent sm:border sm:border-line sm:rounded-md px-2.5 sm:px-3 py-2 sm:py-1.5 hover:border-moss hover:text-ink transition-colors"
         >
-          <Search size={14} />
+          <Search size={15} />
           <span className="hidden lg:inline">Search everything…</span>
           <kbd className="hidden lg:inline text-[10px] bg-paper border border-line rounded px-1.5 py-0.5 ml-1">
             ⌘K

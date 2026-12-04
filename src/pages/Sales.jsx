@@ -8,6 +8,7 @@ import {
   salesExportUrl,
   fetchSaleLogs,
 } from "../api/sales";
+import api from "../api/client";
 import { fetchProducts } from "../api/products";
 import { fetchLocations } from "../api/locations";
 import { fetchBusinessProfile } from "../api/businessProfile";
@@ -141,6 +142,7 @@ export default function Sales({
 
   const [orderDiscount, setOrderDiscount] = useState("");
   const [saving, setSaving] = useState(false);
+  const [exporting, setExporting] = useState(false);
 
   const [showInvoiceRemarks, setShowInvoiceRemarks] = useState(false);
 
@@ -292,6 +294,45 @@ export default function Sales({
       window.scrollTo({ top: 0, behavior: "smooth" });
     }
   }, [openFormOnLoad]);
+
+  // ---------------------------------------------------------
+  // EXPORT SALES SHEET (Authenticated Blob Download)
+  // ---------------------------------------------------------
+
+  const handleExportSales = async () => {
+    if (exporting) return;
+    setExporting(true);
+    try {
+      const url = salesExportUrl({
+        status,
+        from: fromDate,
+        to: toDate,
+        search,
+      });
+      const response = await api.get(url, { responseType: "blob" });
+
+      const disposition = response.headers?.["content-disposition"] || "";
+      const filenameMatch = disposition.match(/filename="?([^";\n]+)"?/i);
+      const filename = filenameMatch?.[1] || `sales-export-${todayStr()}.xlsx`;
+
+      const blobUrl = window.URL.createObjectURL(new Blob([response.data]));
+      const link = document.createElement("a");
+      link.href = blobUrl;
+      link.setAttribute("download", filename);
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.URL.revokeObjectURL(blobUrl);
+    } catch (err) {
+      alert(
+        err.response?.data?.message ||
+          err.message ||
+          "Failed to export sales sheet.",
+      );
+    } finally {
+      setExporting(false);
+    }
+  };
 
   // ---------------------------------------------------------
   // FISCAL YEAR BILL SUGGESTION & DUPLICATE CHECK
@@ -990,6 +1031,9 @@ export default function Sales({
       });
 
       const baseId = resolveOrderId();
+      const cleanedBillNo = orderForm.billIssued
+        ? (orderForm.billNo || "").trim() || null
+        : null;
 
       if (editingGroup) {
         const currentIds = new Set(lines.map((l) => l._id).filter(Boolean));
@@ -1015,21 +1059,17 @@ export default function Sales({
           );
         }
 
+        const billLineIndex = editingGroup.lines.findIndex((l) => Boolean(l.billNo));
+        const targetBillIndex = billLineIndex >= 0 && billLineIndex < lines.length ? billLineIndex : 0;
+
         const linePromises = lines.map((line, i) => {
           const lineOrderId = i === 0 ? baseId : `${baseId}-line-${i + 1}`;
+          const isBillLine = Boolean(cleanedBillNo) && i === targetBillIndex;
 
           const linePayload = {
             ...shared,
-            billIssued:
-              Boolean(orderForm.billIssued) &&
-              (editingGroup.lines.findIndex((l) => Boolean(l.billNo)) === i ||
-                (editingGroup.lines.every((l) => !l.billNo) && i === 0)),
-            billNo:
-              Boolean(orderForm.billIssued) &&
-              (editingGroup.lines.findIndex((l) => Boolean(l.billNo)) === i ||
-                (editingGroup.lines.every((l) => !l.billNo) && i === 0))
-                ? (orderForm.billNo || "").trim() || undefined
-                : undefined,
+            billIssued: isBillLine,
+            billNo: isBillLine ? cleanedBillNo : null,
             orderId: lineOrderId,
             product: line.product,
             color: line.color || undefined,
@@ -1060,13 +1100,11 @@ export default function Sales({
         await Promise.all(linePromises);
       } else {
         const linePromises = lines.map((line, i) => {
+          const isBillLine = Boolean(cleanedBillNo) && i === 0;
           const linePayload = {
             ...shared,
-            billIssued: Boolean(orderForm.billIssued) && i === 0,
-            billNo:
-              Boolean(orderForm.billIssued) && i === 0
-                ? (orderForm.billNo || "").trim() || undefined
-                : undefined,
+            billIssued: isBillLine,
+            billNo: isBillLine ? cleanedBillNo : null,
             orderId: i === 0 ? baseId : `${baseId}-line-${i + 1}`,
             product: line.product,
             color: line.color || undefined,
@@ -1407,15 +1445,17 @@ export default function Sales({
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
-          <a
-            href={salesExportUrl({
-              status,
-            })}
-            className="flex items-center gap-1.5 text-sm px-4 py-2 rounded-md border border-line text-muted hover:text-ink hover:border-moss transition-colors"
+          <button
+            type="button"
+            onClick={handleExportSales}
+            disabled={exporting}
+            className="flex items-center gap-1.5 text-sm px-4 py-2 rounded-md border border-line text-muted hover:text-ink hover:border-moss disabled:opacity-50 transition-colors"
           >
             <FileDown size={15} />
-            <span className="hidden sm:inline">Export</span>
-          </a>
+            <span className="hidden sm:inline">
+              {exporting ? "Exporting…" : "Export"}
+            </span>
+          </button>
 
           <button
             onClick={() => {
