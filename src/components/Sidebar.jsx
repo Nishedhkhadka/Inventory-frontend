@@ -25,7 +25,7 @@ const STANDARD_NAV_ITEMS = [
   { key: "import", label: "Import data", icon: UploadCloud },
 ];
 
-function triggerHaptic(pattern = 25) {
+function triggerHaptic(pattern = 10) {
   try {
     if (
       typeof navigator !== "undefined" &&
@@ -107,7 +107,7 @@ export default function Sidebar({
               <button
                 key={key}
                 type="button"
-                onPointerDown={() => triggerHaptic(25)}
+                onPointerDown={() => triggerHaptic(10)}
                 onClick={() => handleSelectRoute(key)}
                 className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-md text-sm mb-1 transition-colors ${
                   isActive
@@ -138,7 +138,7 @@ export default function Sidebar({
               />
               <button
                 type="button"
-                onPointerDown={() => triggerHaptic(25)}
+                onPointerDown={() => triggerHaptic(10)}
                 onClick={onLogout}
                 className="text-muted hover:text-clay shrink-0"
                 title="Log out"
@@ -178,7 +178,7 @@ export default function Sidebar({
               </span>
               <button
                 type="button"
-                onPointerDown={() => triggerHaptic(20)}
+                onPointerDown={() => triggerHaptic(8)}
                 onClick={() => setMoreOpen(false)}
                 className="bg-white/60 border border-white/90 text-ink/80 hover:text-ink p-1 rounded-md active:scale-95 transition-transform"
                 aria-label="Close more menu"
@@ -194,7 +194,7 @@ export default function Sidebar({
                   <button
                     key={key}
                     type="button"
-                    onPointerDown={() => triggerHaptic(25)}
+                    onPointerDown={() => triggerHaptic(10)}
                     onClick={() => handleSelectRoute(key)}
                     style={{
                       background: isActive
@@ -245,7 +245,7 @@ export default function Sidebar({
                 {onLogout && (
                   <button
                     type="button"
-                    onPointerDown={() => triggerHaptic(25)}
+                    onPointerDown={() => triggerHaptic(10)}
                     onClick={() => {
                       setMoreOpen(false);
                       onLogout();
@@ -298,7 +298,7 @@ export default function Sidebar({
               <button
                 key={key}
                 type="button"
-                onPointerDown={() => triggerHaptic(25)}
+                onPointerDown={() => triggerHaptic(10)}
                 onClick={() => handleSelectRoute(key)}
                 style={
                   isActive
@@ -327,7 +327,7 @@ export default function Sidebar({
 
           <button
             type="button"
-            onPointerDown={() => triggerHaptic(25)}
+            onPointerDown={() => triggerHaptic(10)}
             onClick={() => setMoreOpen((prev) => !prev)}
             style={
               moreOpen || isMoreActive
