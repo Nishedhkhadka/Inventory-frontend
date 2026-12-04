@@ -318,26 +318,43 @@ export default function Header({ view, onNavigate, onOpenSearch }) {
           padding-bottom: 1px;
         }
         @media (max-width: 639px) {
-          .zeno-mobile-liquid-search {
-            background: rgba(255, 255, 255, 0.45);
+          .zeno-mobile-liquid-search,
+          .zeno-mobile-liquid-add {
             backdrop-filter: blur(20px) saturate(190%);
             -webkit-backdrop-filter: blur(20px) saturate(190%);
-            border: 1px solid rgba(255, 255, 255, 0.65);
             border-radius: 999px;
+            transition: transform 0.18s cubic-bezier(0.34, 1.56, 0.64, 1), background 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+          }
+          .zeno-mobile-liquid-search {
+            background: rgba(255, 255, 255, 0.45);
+            border: 1px solid rgba(255, 255, 255, 0.65);
             box-shadow:
               0 2px 0 0 rgba(255, 255, 255, 0.80) inset,
               0 -1px 0 0 rgba(0, 0, 0, 0.06) inset,
               0 8px 24px rgba(0, 0, 0, 0.12);
-            transition: transform 0.18s cubic-bezier(0.34, 1.56, 0.64, 1), background 0.2s ease, border-color 0.2s ease;
           }
-          .zeno-mobile-liquid-search:active {
-            transform: scale(0.95);
+         .zeno-mobile-liquid-add {
+  background: rgba(18, 18, 21, 0.85);
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  box-shadow:
+    0 1.5px 0 0 rgba(255, 255, 255, 0.32) inset,
+    0 -1px 0 0 rgba(0, 0, 0, 0.3) inset,
+    0 8px 24px rgba(0, 0, 0, 0.18);
+}
+          .zeno-mobile-liquid-search:active,
+          .zeno-mobile-liquid-add:active {
+            transform: scale(0.92);
             transition-duration: 0.08s;
           }
         }
         @media (prefers-reduced-transparency: reduce) {
           .zeno-mobile-liquid-search {
             background: rgba(255, 255, 255, 0.92);
+            backdrop-filter: none;
+            -webkit-backdrop-filter: none;
+          }
+          .zeno-mobile-liquid-add {
+            background: rgba(24, 24, 27, 0.96);
             backdrop-filter: none;
             -webkit-backdrop-filter: none;
           }
@@ -350,7 +367,8 @@ export default function Header({ view, onNavigate, onOpenSearch }) {
           .zeno-hdr-rain-2,
           .zeno-hdr-rain-3,
           .zeno-hdr-thunder,
-          .zeno-mobile-liquid-search {
+          .zeno-mobile-liquid-search,
+          .zeno-mobile-liquid-add {
             animation: none;
             transition-duration: 0.01ms !important;
           }
@@ -399,21 +417,26 @@ export default function Header({ view, onNavigate, onOpenSearch }) {
         }
       >
         <button
+          type="button"
           onClick={onOpenSearch}
-          className="zeno-mobile-liquid-search flex items-center justify-center gap-2 text-sm text-ink sm:text-muted bg-transparent sm:border sm:border-line sm:rounded-md w-9 h-9 sm:w-auto sm:h-auto p-0 sm:px-3 sm:py-1.5 hover:border-moss hover:text-ink transition-colors"
+          aria-label="Search everything"
+          className="zeno-mobile-liquid-search inline-flex items-center justify-center gap-2 text-sm font-medium text-ink sm:text-muted bg-transparent sm:bg-paper/80 sm:border sm:border-line sm:rounded-lg w-9 h-9 sm:w-auto sm:h-9 p-0 sm:px-3 hover:border-moss hover:text-ink transition-colors shrink-0 cursor-pointer"
         >
-          <Search size={15} />
-          <span className="hidden lg:inline">Search everything…</span>
-          <kbd className="hidden lg:inline text-[10px] bg-paper border border-line rounded px-1.5 py-0.5 ml-1">
+          <Search className="w-4 h-4 shrink-0" />
+          <span className="hidden lg:inline leading-none">Search everything…</span>
+          <kbd className="hidden lg:inline-flex items-center text-[10px] leading-none bg-paper border border-line rounded px-1.5 py-1 text-muted">
             ⌘K
           </kbd>
         </button>
 
         <button
+          type="button"
           onClick={() => onNavigate("sales", null, { openForm: true })}
-          className="flex items-center justify-center gap-1.5 bg-ink text-paper text-sm w-9 h-9 sm:w-auto sm:h-auto p-0 sm:px-3 sm:py-1.5 rounded-full sm:rounded-md hover:bg-moss-dark transition-colors"
+          aria-label="New sale"
+          className="zeno-mobile-liquid-add inline-flex items-center justify-center gap-1.5 bg-transparent sm:bg-ink text-paper text-sm font-medium w-9 h-9 sm:w-auto sm:h-9 p-0 sm:px-3.5 rounded-full sm:rounded-lg hover:bg-moss-dark transition-colors sm:shadow-xs shrink-0 cursor-pointer"
         >
-          <Plus size={15} className="sm:w-3.5 sm:h-3.5" /> <span className="hidden sm:inline">New sale</span>
+          <Plus className="w-4 h-4 shrink-0" />
+          <span className="hidden sm:inline leading-none">New sale</span>
         </button>
       </div>
     </div>

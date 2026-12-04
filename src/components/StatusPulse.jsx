@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Sparkles } from "lucide-react";
 import { fetchPendingPackaging } from "../api/packaging";
 import { fetchProducts } from "../api/products";
@@ -7,8 +7,12 @@ import { fetchSales } from "../api/sales";
 import { groupPendingPackages } from "../utils/packaging";
 
 const REFRESH_MS = 60000;
-const ROTATE_MS = 9000;
+const SHORT_ITEM_MS = 3800;
 const GREETING_MS = 3500;
+const SCROLL_MS_PER_PX = 55;
+const HOLD_START_MS = 1200;
+const HOLD_END_MS = 600;
+const FADE_MS = 450;
 
 function todayStr() {
   return new Date().toISOString().slice(0, 10);
@@ -242,7 +246,10 @@ export default function StatusPulse({ onNavigate }) {
   const [greetingDone, setGreetingDone] = useState(false);
   const [tick, setTick] = useState(0);
   const [greeting] = useState(() => getTimeOfDayGreeting());
+  const [scrollDistance, setScrollDistance] = useState(0);
 
+  const containerRef = useRef(null);
+  const textRef = useRef(null);
   const skyType = useLiveSkyIconType(tick);
 
   useEffect(() => {
@@ -260,7 +267,7 @@ export default function StatusPulse({ onNavigate }) {
     return () => clearTimeout(timer);
   }, []);
 
-  // 2. Only transition out of greeting once BOTH timer elapsed AND insights are ready (prevents any blank gap)
+  // 2. Only transition out of greeting once BOTH timer elapsed AND insights are ready
   useEffect(() => {
     if (!greetingElapsed || insights.length === 0 || greetingDone) return;
 
@@ -268,7 +275,7 @@ export default function StatusPulse({ onNavigate }) {
     const fadeTimer = setTimeout(() => {
       setGreetingDone(true);
       setAnimating(false);
-    }, 220);
+    }, FADE_MS);
 
     return () => clearTimeout(fadeTimer);
   }, [greetingElapsed, insights.length, greetingDone]);
@@ -450,18 +457,6 @@ export default function StatusPulse({ onNavigate }) {
     };
   }, []);
 
-  useEffect(() => {
-    if (!greetingDone || insights.length < 2) return;
-    const rotateTimer = setInterval(() => {
-      setAnimating(true);
-      setTimeout(() => {
-        setIndex((i) => (i + 1) % insights.length);
-        setAnimating(false);
-      }, 220);
-    }, ROTATE_MS);
-    return () => clearInterval(rotateTimer);
-  }, [greetingDone, insights.length]);
-
   const showGreeting = !greetingDone;
 
   const current = showGreeting
@@ -472,18 +467,77 @@ export default function StatusPulse({ onNavigate }) {
         target: null,
       };
 
+  useEffect(() => {
+    if (showGreeting) {
+      setScrollDistance(0);
+      return;
+    }
+
+    const measure = () => {
+      const container = containerRef.current;
+      const textEl = textRef.current;
+      if (!container || !textEl) return;
+      const overflow = Math.ceil(textEl.scrollWidth - container.clientWidth);
+      setScrollDistance(overflow > 2 ? overflow : 0);
+    };
+
+    const rafId = requestAnimationFrame(measure);
+    window.addEventListener("resize", measure);
+    return () => {
+      cancelAnimationFrame(rafId);
+      window.removeEventListener("resize", measure);
+    };
+  }, [showGreeting, index, current.text, animating]);
+
+  const scrollMs =
+    scrollDistance > 0 ? Math.max(2400, scrollDistance * SCROLL_MS_PER_PX) : 0;
+  const totalAnimMs =
+    scrollDistance > 0 ? HOLD_START_MS + scrollMs + HOLD_END_MS : 0;
+
+  useEffect(() => {
+    if (!greetingDone || insights.length < 2) return;
+
+    const totalVisibleMs =
+      scrollDistance > 0 ? totalAnimMs : SHORT_ITEM_MS;
+
+    const fadeOutTimer = setTimeout(() => {
+      setAnimating(true);
+    }, totalVisibleMs);
+
+    const nextItemTimer = setTimeout(() => {
+      setIndex((i) => (i + 1) % insights.length);
+      setAnimating(false);
+    }, totalVisibleMs + FADE_MS);
+
+    return () => {
+      clearTimeout(fadeOutTimer);
+      clearTimeout(nextItemTimer);
+    };
+  }, [greetingDone, insights.length, index, scrollDistance, totalAnimMs]);
+
   const handleClick = () => {
     if (current?.target && onNavigate) {
       onNavigate(current.target, null, current.navState);
     }
   };
 
+  const holdStartPct =
+    totalAnimMs > 0 ? ((HOLD_START_MS / totalAnimMs) * 100).toFixed(2) : "0";
+  const scrollEndPct =
+    totalAnimMs > 0
+      ? (((HOLD_START_MS + scrollMs) / totalAnimMs) * 100).toFixed(2)
+      : "100";
+
   return (
     <>
       <style>{`
-        @keyframes smoothScroll {
-          0% { transform: translateX(100%); }
-          25%, 100% { transform: translateX(0); }
+        @keyframes lightboardEndOnArrival {
+          0%, ${holdStartPct}% {
+            transform: translateX(0);
+          }
+          ${scrollEndPct}%, 100% {
+            transform: translateX(calc(var(--scroll-distance, 0px) * -1));
+          }
         }
         @keyframes zenoPulseSun {
           0%, 100% { transform: rotate(0deg) scale(1); }
@@ -554,48 +608,64 @@ export default function StatusPulse({ onNavigate }) {
           .zeno-pulse-rain-1,
           .zeno-pulse-rain-2,
           .zeno-pulse-rain-3,
-          .zeno-pulse-thunder {
-            animation: none;
+          .zeno-pulse-thunder,
+          .lightboard-scroll-active {
+            animation: none !important;
+            transform: none !important;
           }
         }
-        @media (max-width: 639px) {
-          .mobile-scroll-text {
-            display: inline-flex;
-            white-space: nowrap;
-            animation: smoothScroll 9s ease-out infinite;
-          }
-          .mobile-scroll-container {
-            overflow: hidden;
-            display: inline-flex;
-            align-items: center;
-            width: 100%;
-          }
+        .lightboard-container {
+          overflow: hidden;
+          display: inline-flex;
+          align-items: center;
+          width: 100%;
+          min-width: 0;
+        }
+        .lightboard-text {
+          display: inline-flex;
+          align-items: center;
+          white-space: nowrap;
+          will-change: transform;
+        }
+        .lightboard-scroll-active {
+          animation: lightboardEndOnArrival var(--scroll-duration, 4s) ease-in-out 1 forwards;
         }
         .apple-transition {
-          transition: opacity 0.22s ease-in-out;
+          transition: opacity 0.45s ease-in-out;
         }
       `}</style>
       <button
         type="button"
         onClick={handleClick}
-        className={`flex items-center gap-1.5 min-h-7 py-1 text-xs rounded-full border px-3 transition-all duration-300 font-medium shadow-sm cursor-pointer hover:opacity-80 shrink-0 min-w-0 max-w-[250px] sm:max-w-none sm:w-auto ${
+        className={`flex items-center gap-1.5 min-h-7 py-1 text-xs rounded-full border px-3 transition-all duration-500 ease-in-out font-medium shadow-sm cursor-pointer hover:opacity-80 shrink-0 min-w-0 max-w-[190px] sm:max-w-[280px] md:max-w-[340px] ${
           !showGreeting && attention
             ? " bg-amber-50 text-amber-700 border-amber-200"
             : "border-emerald-500 bg-emerald-50 text-emerald-900"
         }`}
-        title={showGreeting ? greeting.text : "Click to view details"}
+        title={showGreeting ? greeting.text : current.text}
       >
         {!showGreeting && <Sparkles size={11} className="shrink-0" />}
-        <span className="mobile-scroll-container sm:max-w-none sm:overflow-visible sm:truncate min-w-0">
+        <span ref={containerRef} className="lightboard-container">
           <span
-            key={showGreeting ? "greeting" : index}
+            ref={textRef}
+            key={showGreeting ? "greeting" : `${index}-${scrollDistance}`}
+            style={
+              !showGreeting && scrollDistance > 0
+                ? {
+                    "--scroll-distance": `${scrollDistance}px`,
+                    "--scroll-duration": `${totalAnimMs}ms`,
+                  }
+                : undefined
+            }
             className={`${
-              showGreeting ? "nepali-greeting-font" : "mobile-scroll-text leading-none"
-            } sm:animate-none sm:whitespace-nowrap sm:truncate inline-flex items-center gap-1.5 apple-transition ${
+              showGreeting
+                ? "nepali-greeting-font truncate"
+                : `lightboard-text leading-none ${scrollDistance > 0 ? "lightboard-scroll-active" : ""}`
+            } inline-flex items-center gap-1.5 apple-transition ${
               animating ? "opacity-0" : "opacity-100"
             }`}
           >
-            <span className="truncate">{current.text}</span>
+            <span>{current.text}</span>
             {showGreeting && <AnimatedSkyIcon type={skyType} />}
           </span>
         </span>
