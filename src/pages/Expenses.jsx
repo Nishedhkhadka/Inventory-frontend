@@ -68,7 +68,7 @@ export default function Expenses({ initialSearch }) {
   const desktopTableRef = useRef(null);
   const didMountPageRef = useRef(false);
 
-useEffect(() => {
+  useEffect(() => {
     if (!didMountPageRef.current) {
       didMountPageRef.current = true;
       return;
@@ -90,7 +90,7 @@ useEffect(() => {
   const load = useCallback(() => {
     fetchPurchases({ search, status, category, tag, page, limit: 10 }).then(
       (res) => {
-        setPurchases(res.data);
+        setPurchases(res.data || []);
         setPages(res.pages || 1);
       },
     );
@@ -121,7 +121,7 @@ useEffect(() => {
   const groupedPurchases = useMemo(() => {
     const map = new Map();
     for (const p of purchases) {
-      const dateKey = p.orderDate ? p.orderDate.slice(0, 10) : "";
+      const dateKey = p.orderDate ? String(p.orderDate).slice(0, 10) : "";
       const key = `${dateKey}_${p.supplier || ""}_${p.productName}_${p.category}_${p.status}`;
 
       if (!map.has(key)) {
@@ -256,6 +256,7 @@ useEffect(() => {
       load();
     } catch (err) {
       alert("Failed to delete purchase records.");
+      load();
     }
   };
 
@@ -278,12 +279,12 @@ useEffect(() => {
       product: first.product?._id || "",
       color: first.color || "",
       quantity: first.quantity ?? "",
-      cost: first.cost,
+      cost: group.totalCost ?? first.cost,
       category: first.category,
       status: first.status,
       supplier: first.supplier || "",
-      orderDate: first.orderDate ? first.orderDate.slice(0, 10) : "",
-      arriveBy: first.arriveBy ? first.arriveBy.slice(0, 10) : "",
+      orderDate: first.orderDate ? String(first.orderDate).slice(0, 10) : "",
+      arriveBy: first.arriveBy ? String(first.arriveBy).slice(0, 10) : "",
       weightCbm: first.weightCbm || "",
       tags: (first.tags || []).join(", "),
       notes: first.notes || "",
@@ -360,6 +361,8 @@ useEffect(() => {
       });
 
       if (editingGroupIds && editingGroupIds.length > 0) {
+        const isMultiLineEdit = hasColorVariants && extraColorLines.length > 0;
+
         for (let i = 0; i < finalizedItems.length; i++) {
           const item = finalizedItems[i];
           const payload = {
@@ -367,7 +370,10 @@ useEffect(() => {
             product: isInventory && form.product ? form.product : undefined,
             color: isInventory && item.color ? item.color : undefined,
             quantity: item.quantity,
-            cost: item.cost,
+            cost:
+              !isMultiLineEdit && finalizedItems.length === 1 && editingGroupIds.length === 1
+                ? Number(form.cost)
+                : item.cost,
           };
 
           if (i < editingGroupIds.length) {
@@ -377,7 +383,7 @@ useEffect(() => {
           }
         }
 
-        if (finalizedItems.length < editingGroupIds.length) {
+        if (isMultiLineEdit && finalizedItems.length < editingGroupIds.length) {
           const idsToDelete = editingGroupIds.slice(finalizedItems.length);
           for (const idToDelete of idsToDelete) {
             await deletePurchase(idToDelete);
@@ -402,12 +408,12 @@ useEffect(() => {
       }
 
       cancelForm();
-      setPage(1);
       load();
       fetchPurchaseTags().then(setAllTags);
       fetchPurchaseCategories().then(setCategories);
     } catch (err) {
       alert(err.response?.data?.message || err.message);
+      load();
     } finally {
       setSaving(false);
     }
@@ -903,7 +909,7 @@ useEffect(() => {
         <div className="flex items-center justify-between text-[10px] text-muted px-0.5 py-1">
           <span>{groupedPurchases.length} records</span>
         </div>
-<div
+        <div
           ref={innerScrollRef}
           className="space-y-1.5 pb-4"
         >
