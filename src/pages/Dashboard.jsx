@@ -19,6 +19,7 @@ import TopProductsChart from "../components/TopProductsChart";
 import ExpenseDonut from "../components/ExpenseDonut";
 import DateRangeFilter, { presetToRange } from "../components/DateRangeFilter";
 import PnLStatement from "../components/PnLStatement";
+import WeeklyBackupNotice from "../components/WeeklyBackupNotice";
 import { formatMoney } from "../utils/currency";
 import { downloadFile } from "../utils/download";
 import { groupPendingPackages } from "../utils/packaging";
@@ -190,6 +191,8 @@ function AdminDashboard({ onNavigate }) {
         
         </div> 
       </div>
+
+      <WeeklyBackupNotice />
 
       {loading && <p className="text-sm text-muted">Loading ledger…</p>}
       {error && (
