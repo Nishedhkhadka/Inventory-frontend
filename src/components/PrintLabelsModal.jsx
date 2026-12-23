@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { X, Printer, Download } from "lucide-react";
 import { fetchBusinessProfile } from "../api/businessProfile";
 
@@ -239,11 +239,17 @@ export default function PrintLabelsModal({ groups = [], onClose }) {
   const [labelHeight, setLabelHeight] = useState(25);
   const [labelUnit, setLabelUnit] = useState("cm"); // default 50*25 cm
   const [exporting, setExporting] = useState(null); // "png" | "pdf" | null
+  const [previewIndex, setPreviewIndex] = useState(0);
+  const touchStartXRef = useRef(null);
   const [businessProfile, setBusinessProfile] = useState({
     companyName: "ZENO",
     logoUrl: DEFAULT_LOGO_URL,
     phone: "",
   });
+
+  useEffect(() => {
+    setPreviewIndex(0);
+  }, [groups.length]);
 
   useEffect(() => {
     fetchBusinessProfile()
@@ -302,24 +308,25 @@ export default function PrintLabelsModal({ groups = [], onClose }) {
         ctx.fillText(businessPhone, padX, padY + canvasH * 0.38);
       }
 
-      // Top-right corner: barcode flush at top-right, product above, order ID below
-      const rightW = canvasW * 0.4;
-      const rightX = canvasW - rightW;
+      // Top-right corner: product & colour above barcode, barcode at top-right, order ID below
+      const rightW = canvasW * 0.37;
       const productText = [group.productNames.join(", "), group.colors.join(", ")]
         .filter(Boolean)
         .join("–");
       const orderIdText = group.orderIds[0] || "—";
 
-      const barcodeW = rightW * 0.92;
+      const productFontSize = Math.round(canvasH * 0.085);
+      const barcodeGap = canvasH * 0.015;
+      const barcodeW = rightW;
       const barcodeH = canvasH * 0.26;
       const barcodeX = canvasW - barcodeW;
-      const barcodeY = 0;
+      const barcodeY = productFontSize + barcodeGap;
 
       ctx.fillStyle = "#000000";
-      ctx.font = `500 ${Math.round(canvasH * 0.085)}px Arial, Helvetica, sans-serif`;
+      ctx.font = `500 ${productFontSize}px Arial, Helvetica, sans-serif`;
       ctx.textAlign = "center";
-      ctx.textBaseline = "bottom";
-      ctx.fillText(productText || "—", barcodeX + barcodeW / 2, barcodeY - canvasH * 0.015, barcodeW);
+      ctx.textBaseline = "top";
+      ctx.fillText(productText || "—", barcodeX + barcodeW / 2, 0, barcodeW);
 
       drawBarcodeToCanvas(ctx, orderIdText, barcodeX, barcodeY, barcodeW, barcodeH);
 
@@ -523,7 +530,7 @@ export default function PrintLabelsModal({ groups = [], onClose }) {
               position: absolute;
               top: 0;
               right: 0;
-              width: 36.8%;
+              width: 37%;
               display: flex;
               flex-direction: column;
               align-items: center;
@@ -590,7 +597,8 @@ export default function PrintLabelsModal({ groups = [], onClose }) {
     printWin.document.close();
   };
 
-  const previewGroup = groups[0];
+  const safeIndex = Math.min(previewIndex, Math.max(groups.length - 1, 0));
+  const previewGroup = groups[safeIndex];
   const previewProductText = previewGroup
     ? [previewGroup.productNames.join(", "), previewGroup.colors.join(", ")]
         .filter(Boolean)
@@ -601,6 +609,23 @@ export default function PrintLabelsModal({ groups = [], onClose }) {
     Number(labelWidth) > 0 && Number(labelHeight) > 0
       ? `${labelWidth} / ${labelHeight}`
       : "2 / 1";
+
+  const handleTouchStart = (e) => {
+    touchStartXRef.current = e.touches?.[0]?.clientX ?? null;
+  };
+
+  const handleTouchEnd = (e) => {
+    if (touchStartXRef.current === null || groups.length <= 1) return;
+    const endX = e.changedTouches?.[0]?.clientX ?? touchStartXRef.current;
+    const diff = endX - touchStartXRef.current;
+    touchStartXRef.current = null;
+    if (Math.abs(diff) < 35) return;
+    if (diff < 0) {
+      setPreviewIndex((i) => Math.min(groups.length - 1, i + 1));
+    } else {
+      setPreviewIndex((i) => Math.max(0, i - 1));
+    }
+  };
 
   return (
     <div
@@ -687,12 +712,38 @@ export default function PrintLabelsModal({ groups = [], onClose }) {
           {/* Preview matching the exact label layout */}
           {previewGroup && (
             <div className="space-y-2">
-              <p className="text-xs uppercase tracking-wide text-muted">
-                Preview ({groups.length > 1 ? `showing 1 of ${groups.length}` : "1 label"})
-              </p>
-              <div className="bg-paper border border-line rounded-md p-3 flex items-center justify-center">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-xs uppercase tracking-wide text-muted">
+                  Preview ({groups.length > 1 ? `${safeIndex + 1} of ${groups.length}` : "1 label"})
+                </p>
+                {groups.length > 1 && (
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setPreviewIndex((i) => Math.max(0, i - 1))}
+                      disabled={safeIndex === 0}
+                      className="text-[11px] px-2 py-0.5 rounded border border-line bg-paper text-ink disabled:opacity-40"
+                    >
+                      Prev
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setPreviewIndex((i) => Math.min(groups.length - 1, i + 1))}
+                      disabled={safeIndex === groups.length - 1}
+                      className="text-[11px] px-2 py-0.5 rounded border border-line bg-paper text-ink disabled:opacity-40"
+                    >
+                      Next
+                    </button>
+                  </div>
+                )}
+              </div>
+              <div
+                className="bg-paper border border-line rounded-md p-3 flex items-center justify-center touch-pan-y select-none"
+                onTouchStart={handleTouchStart}
+                onTouchEnd={handleTouchEnd}
+              >
                 <div
-                  className="relative bg-white text-black border border-gray-300 shadow-sm w-full max-w-[380px] p-3 flex flex-col justify-between overflow-hidden"
+                  className="relative bg-white text-black border border-gray-300 shadow-sm w-full max-w-[380px] p-[3.5%_4.5%] flex flex-col justify-between overflow-hidden"
                   style={{ aspectRatio: previewRatio }}
                 >
                   <div className="flex items-start justify-between gap-2">
