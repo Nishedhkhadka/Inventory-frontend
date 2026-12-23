@@ -302,35 +302,37 @@ export default function PrintLabelsModal({ groups = [], onClose }) {
         ctx.fillText(businessPhone, padX, padY + canvasH * 0.38);
       }
 
-      // Top-right product, barcode, order ID
+      // Top-right corner: barcode flush at top-right, product above, order ID below
       const rightW = canvasW * 0.4;
-      const rightX = canvasW - padX - rightW;
+      const rightX = canvasW - rightW;
       const productText = [group.productNames.join(", "), group.colors.join(", ")]
         .filter(Boolean)
         .join("–");
       const orderIdText = group.orderIds[0] || "—";
 
+      const barcodeW = rightW * 0.92;
+      const barcodeH = canvasH * 0.26;
+      const barcodeX = canvasW - barcodeW;
+      const barcodeY = 0;
+
       ctx.fillStyle = "#000000";
       ctx.font = `500 ${Math.round(canvasH * 0.085)}px Arial, Helvetica, sans-serif`;
       ctx.textAlign = "center";
-      ctx.textBaseline = "top";
-      ctx.fillText(productText || "—", rightX + rightW / 2, padY, rightW);
+      ctx.textBaseline = "bottom";
+      ctx.fillText(productText || "—", barcodeX + barcodeW / 2, barcodeY - canvasH * 0.015, barcodeW);
 
-      const barcodeW = rightW * 0.92;
-      const barcodeH = canvasH * 0.26;
-      const barcodeX = rightX + (rightW - barcodeW) / 2;
-      const barcodeY = padY + canvasH * 0.115;
       drawBarcodeToCanvas(ctx, orderIdText, barcodeX, barcodeY, barcodeW, barcodeH);
 
+      ctx.textBaseline = "top";
       ctx.font = `500 ${Math.round(canvasH * 0.1)}px Arial, Helvetica, sans-serif`;
-      ctx.fillText(orderIdText, rightX + rightW / 2, barcodeY + barcodeH + canvasH * 0.025, rightW);
+      ctx.fillText(orderIdText, barcodeX + barcodeW / 2, barcodeY + barcodeH + canvasH * 0.025, barcodeW);
       ctx.textAlign = "left";
 
       // Bottom-left customer name & phone
       const customerName = group.customer || "Customer";
       const customerPhone = group.phone && group.phone !== "—" ? group.phone : "";
       const phoneFontSize = Math.round(canvasH * 0.115);
-      const nameFontSize = Math.round(canvasH * 0.165);
+      const nameFontSize = Math.round(canvasH * 0.22);
 
       const bottomY = canvasH - padY;
       if (customerPhone) {
@@ -340,7 +342,7 @@ export default function PrintLabelsModal({ groups = [], onClose }) {
         ctx.fillText(customerPhone, padX, bottomY, canvasW - padX * 2);
       }
 
-      const nameY = customerPhone ? bottomY - phoneFontSize * 1.35 : bottomY;
+      const nameY = customerPhone ? bottomY - phoneFontSize * 1.45 : bottomY;
       ctx.fillStyle = "#000000";
       ctx.font = `900 ${nameFontSize}px Arial, Helvetica, sans-serif`;
       ctx.textBaseline = "bottom";
@@ -479,6 +481,7 @@ export default function PrintLabelsModal({ groups = [], onClose }) {
               page-break-after: always;
               break-after: page;
               overflow: hidden;
+              position: relative;
             }
             .label-page:last-child {
               page-break-after: auto;
@@ -517,7 +520,10 @@ export default function PrintLabelsModal({ groups = [], onClose }) {
               margin-top: ${h * 0.04}${unit};
             }
             .right-col {
-              width: 40%;
+              position: absolute;
+              top: 0;
+              right: 0;
+              width: 36.8%;
               display: flex;
               flex-direction: column;
               align-items: center;
@@ -531,17 +537,17 @@ export default function PrintLabelsModal({ groups = [], onClose }) {
               overflow: hidden;
               text-overflow: ellipsis;
               width: 100%;
-              margin-bottom: ${h * 0.025}${unit};
+              margin-bottom: ${h * 0.015}${unit};
             }
             .barcode-wrap {
-              width: 92%;
+              width: 100%;
               height: ${h * 0.26}${unit};
             }
             .order-id {
               font-size: ${h * 0.1}${unit};
               font-weight: 500;
               letter-spacing: 0.03em;
-              margin-top: ${h * 0.02}${unit};
+              margin-top: ${h * 0.025}${unit};
               text-align: center;
             }
             .bottom-row {
@@ -551,11 +557,11 @@ export default function PrintLabelsModal({ groups = [], onClose }) {
               gap: 2%;
             }
             .customer-name {
-              font-size: ${h * 0.165}${unit};
+              font-size: ${h * 0.22}${unit};
               font-weight: 900;
-              line-height: 1.4;
+              line-height: 1.35;
               letter-spacing: 0.02em;
-              margin-bottom: ${h * 0.025}${unit};
+              margin-bottom: ${h * 0.03}${unit};
               color: #000;
             }
             .customer-phone {
@@ -563,6 +569,7 @@ export default function PrintLabelsModal({ groups = [], onClose }) {
               font-weight: 500;
               letter-spacing: 0.06em;
               line-height: 1.1;
+              margin-bottom: ${h * 0.02}${unit};
               color: #000;
             }
           </style>
@@ -685,7 +692,7 @@ export default function PrintLabelsModal({ groups = [], onClose }) {
               </p>
               <div className="bg-paper border border-line rounded-md p-3 flex items-center justify-center">
                 <div
-                  className="bg-white text-black border border-gray-300 shadow-sm w-full max-w-[380px] p-3 flex flex-col justify-between overflow-hidden"
+                  className="relative bg-white text-black border border-gray-300 shadow-sm w-full max-w-[380px] p-3 flex flex-col justify-between overflow-hidden"
                   style={{ aspectRatio: previewRatio }}
                 >
                   <div className="flex items-start justify-between gap-2">
@@ -703,11 +710,11 @@ export default function PrintLabelsModal({ groups = [], onClose }) {
                         </div>
                       )}
                     </div>
-                    <div className="w-[40%] flex flex-col items-center">
+                    <div className="absolute top-0 right-0 w-[37%] flex flex-col items-center">
                       <div className="text-[11px] font-medium text-center truncate w-full mb-0.5">
                         {previewProductText || "—"}
                       </div>
-                      <div className="w-[92%] h-9">
+                      <div className="w-full h-9">
                         <BarcodeSvg value={previewOrderId} />
                       </div>
                       <div className="text-xs font-medium tracking-wide mt-0.5">
@@ -716,7 +723,7 @@ export default function PrintLabelsModal({ groups = [], onClose }) {
                     </div>
                   </div>
                   <div className="flex flex-col justify-end">
-                    <div className="text-lg font-black leading-relaxed tracking-wide mb-0.5 text-black">
+                    <div className="text-2xl font-black leading-relaxed tracking-wide mb-1 text-black">
                       {previewGroup.customer || "Customer"}
                     </div>
                     {previewGroup.phone && previewGroup.phone !== "—" && (

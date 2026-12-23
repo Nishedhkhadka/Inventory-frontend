@@ -68,7 +68,7 @@ export default function WeeklyBackupNotice() {
   const handleSnooze = () => {
     localStorage.setItem(SNOOZE_KEY, String(Date.now() + ONE_DAY_MS));
     evaluateNoticeState();
-  };
+  }; 
 
   if (!visible) return null;
 

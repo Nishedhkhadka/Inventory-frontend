@@ -378,7 +378,7 @@ export default function Packaging({ onNavigate }) {
       )}
 
       {sales.length > 0 && (
-        <div className="flex items-center justify-between gap-2 bg-card border border-line rounded-lg px-3 sm:px-4 py-2.5">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-card border border-line rounded-lg px-3 sm:px-4 py-2.5 overflow-hidden">
           <div className="flex items-center gap-2.5 min-w-0 shrink-0">
             <button
               onClick={selectedIds.size === groupedPendingSales.length ? clearSelection : selectAll}
@@ -394,13 +394,14 @@ export default function Packaging({ onNavigate }) {
             )}
           </div>
           {selectedIds.size > 0 && (
-            <div className="ml-auto flex items-center gap-2 shrink-0">
+            <div className="w-full sm:w-auto sm:ml-auto grid grid-cols-2 sm:flex items-center gap-2 min-w-0">
               <button
                 type="button"
                 onClick={() => setShowPrintModal(true)}
-                className="flex items-center justify-center gap-1.5 bg-paper border border-line text-ink text-xs sm:text-sm font-medium px-3 py-1.5 rounded-md hover:border-moss hover:text-moss-dark transition-colors whitespace-nowrap shrink-0"
+                className="min-w-0 flex items-center justify-center gap-1.5 bg-paper border border-line text-ink text-xs sm:text-sm font-medium px-2.5 sm:px-3 py-1.5 rounded-md hover:border-moss hover:text-moss-dark transition-colors truncate"
               >
-                <Printer size={14} /> Print Labels ({selectedIds.size})
+                <Printer size={14} className="shrink-0" />
+                <span className="truncate">Labels ({selectedIds.size})</span>
               </button>
               <button
                 onMouseDown={handleMouseDown}
@@ -410,7 +411,7 @@ export default function Packaging({ onNavigate }) {
                 onTouchEnd={handleTouchEnd}
                 disabled={bulkMarking}
                 title="Click to mark packed, or press & hold for Transit"
-                className="relative overflow-hidden flex items-center justify-center gap-1.5 bg-moss text-white text-xs sm:text-sm font-medium px-3 sm:px-4 py-1.5 rounded-md hover:bg-moss-dark disabled:opacity-50 transition-all duration-150 select-none sm:min-w-[170px] whitespace-nowrap shrink-0"
+                className="min-w-0 relative overflow-hidden flex items-center justify-center gap-1.5 bg-moss text-white text-xs sm:text-sm font-medium px-2.5 sm:px-4 py-1.5 rounded-md hover:bg-moss-dark disabled:opacity-50 transition-all duration-150 select-none sm:min-w-[170px]"
               >
                 {/* Smooth Delivery Fill & Truck Drive Animation */}
                 {holdingProgress > 0 && (
@@ -423,18 +424,18 @@ export default function Packaging({ onNavigate }) {
                     </div>
                   </div>
                 )}
-                <span className="relative z-10 flex items-center gap-1.5 pointer-events-none">
+                <span className="relative z-10 flex items-center gap-1.5 pointer-events-none min-w-0">
                   {bulkMarking ? (
                     <>
-                      <Loader2 size={14} className="animate-spin" /> Updating orders…
+                      <Loader2 size={14} className="animate-spin shrink-0" />
+                      <span className="truncate">Updating…</span>
                     </>
                   ) : holdingProgress > 0 ? (
-                    <>
-                      Moving to Transit…
-                    </>
+                    <span className="truncate">To Transit…</span>
                   ) : (
                     <>
-                      <PackageCheck size={14} /> Mark {selectedIds.size} as Packed
+                      <PackageCheck size={14} className="shrink-0" />
+                      <span className="truncate">Pack ({selectedIds.size})</span>
                     </>
                   )}
                 </span>
