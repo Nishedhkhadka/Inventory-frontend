@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState, useCallback, useMemo } from "react";
-import { Camera, Loader2, AlertTriangle, CheckCircle2, X, PackageCheck, CheckSquare, Square, Truck } from "lucide-react";
+import { Camera, Loader2, AlertTriangle, CheckCircle2, X, PackageCheck, CheckSquare, Square, Truck, Printer } from "lucide-react";
 import { fetchPendingPackaging, verifyPackagePhoto, confirmPackaging } from "../api/packaging";
 import { updateSale } from "../api/sales";
 import { formatDate } from "../utils/dateFmt";
+import PrintLabelsModal from "../components/PrintLabelsModal";
 
 // Confidence at/above this line is pre-checked in the confirmation dialog;
 // anything lower still shows up, just unchecked, so a packer can still
@@ -22,6 +23,7 @@ export default function Packaging({ onNavigate }) {
   // Per-card quick action, so the card can show its own tiny spinner
   // instead of the whole grid re-rendering as "loading".
   const [markingId, setMarkingId] = useState(null);
+  const [showPrintModal, setShowPrintModal] = useState(false);
 
   const fileInputRef = useRef(null);
   const [verifying, setVerifying] = useState(false);
@@ -81,6 +83,11 @@ export default function Packaging({ onNavigate }) {
       notes: [...new Set(group.sales.map((s) => s.notes).filter(Boolean))],
     }));
   }, [sales]);
+
+  const selectedGroups = useMemo(
+    () => groupedPendingSales.filter((g) => selectedIds.has(g.key)),
+    [groupedPendingSales, selectedIds]
+  );
 
   const load = useCallback(() => {
     setLoading(true);
@@ -387,43 +394,52 @@ export default function Packaging({ onNavigate }) {
             )}
           </div>
           {selectedIds.size > 0 && (
-            <button
-              onMouseDown={handleMouseDown}
-              onMouseUp={handleMouseUp}
-              onMouseLeave={handleMouseLeave}
-              onTouchStart={handleTouchStart}
-              onTouchEnd={handleTouchEnd}
-              disabled={bulkMarking}
-              title="Click to mark packed, or press & hold for Transit"
-              className="ml-auto relative overflow-hidden flex items-center justify-center gap-1.5 bg-moss text-white text-xs sm:text-sm font-medium px-3 sm:px-4 py-1.5 rounded-md hover:bg-moss-dark disabled:opacity-50 transition-all duration-150 select-none sm:min-w-[170px] whitespace-nowrap shrink-0"
-            >
-              {/* Smooth Delivery Fill & Truck Drive Animation */}
-              {holdingProgress > 0 && (
-                <div
-                  className="absolute left-0 top-0 bottom-0 bg-moss-dark transition-all ease-out duration-75 flex items-center justify-end pr-1 z-0 shadow-inner"
-                  style={{ width: `${holdingProgress}%` }}
-                >
-                  <div className="animate-pulse flex items-center">
-                    <Truck size={15} className="text-amber-300 drop-shadow-sm" />
+            <div className="ml-auto flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => setShowPrintModal(true)}
+                className="flex items-center justify-center gap-1.5 bg-paper border border-line text-ink text-xs sm:text-sm font-medium px-3 py-1.5 rounded-md hover:border-moss hover:text-moss-dark transition-colors whitespace-nowrap shrink-0"
+              >
+                <Printer size={14} /> Print Labels ({selectedIds.size})
+              </button>
+              <button
+                onMouseDown={handleMouseDown}
+                onMouseUp={handleMouseUp}
+                onMouseLeave={handleMouseLeave}
+                onTouchStart={handleTouchStart}
+                onTouchEnd={handleTouchEnd}
+                disabled={bulkMarking}
+                title="Click to mark packed, or press & hold for Transit"
+                className="relative overflow-hidden flex items-center justify-center gap-1.5 bg-moss text-white text-xs sm:text-sm font-medium px-3 sm:px-4 py-1.5 rounded-md hover:bg-moss-dark disabled:opacity-50 transition-all duration-150 select-none sm:min-w-[170px] whitespace-nowrap shrink-0"
+              >
+                {/* Smooth Delivery Fill & Truck Drive Animation */}
+                {holdingProgress > 0 && (
+                  <div
+                    className="absolute left-0 top-0 bottom-0 bg-moss-dark transition-all ease-out duration-75 flex items-center justify-end pr-1 z-0 shadow-inner"
+                    style={{ width: `${holdingProgress}%` }}
+                  >
+                    <div className="animate-pulse flex items-center">
+                      <Truck size={15} className="text-amber-300 drop-shadow-sm" />
+                    </div>
                   </div>
-                </div>
-              )}
-              <span className="relative z-10 flex items-center gap-1.5 pointer-events-none">
-                {bulkMarking ? (
-                  <>
-                    <Loader2 size={14} className="animate-spin" /> Updating orders…
-                  </>
-                ) : holdingProgress > 0 ? (
-                  <>
-                    Moving to Transit…
-                  </>
-                ) : (
-                  <>
-                    <PackageCheck size={14} /> Mark {selectedIds.size} as Packed
-                  </>
                 )}
-              </span>
-            </button>
+                <span className="relative z-10 flex items-center gap-1.5 pointer-events-none">
+                  {bulkMarking ? (
+                    <>
+                      <Loader2 size={14} className="animate-spin" /> Updating orders…
+                    </>
+                  ) : holdingProgress > 0 ? (
+                    <>
+                      Moving to Transit…
+                    </>
+                  ) : (
+                    <>
+                      <PackageCheck size={14} /> Mark {selectedIds.size} as Packed
+                    </>
+                  )}
+                </span>
+              </button>
+            </div>
           )}
         </div>
       )}
@@ -540,6 +556,13 @@ export default function Packaging({ onNavigate }) {
           );
         })}
       </div>
+
+      {showPrintModal && (
+        <PrintLabelsModal
+          groups={selectedGroups}
+          onClose={() => setShowPrintModal(false)}
+        />
+      )}
 
       {dialog && (
         <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-ink/40 px-0 sm:px-4" onClick={closeDialog}>
