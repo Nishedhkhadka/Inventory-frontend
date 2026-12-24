@@ -5,6 +5,22 @@ import { fetchBusinessProfile } from "../api/businessProfile";
 const DEFAULT_LOGO_URL =
   "https://wsrv.nl/?url=https%3A%2F%2Fcdn.zalient.shop%2Fshops%2Fshop_1769109112_0a83031d20aaa650.png&w=1920&q=80&output=webp&we&default=1";
 
+const sanitizeCompanyName = (name) => {
+  const cleaned = String(name || "ZENO")
+    .replace(/\bzeno\s*nepal\b/gi, "ZENO")
+    .trim();
+  return cleaned || "ZENO";
+};
+
+const getCustomerNameScale = (name) => {
+  const len = String(name || "").trim().length;
+  if (len <= 12) return 1;
+  if (len <= 18) return 0.84;
+  if (len <= 24) return 0.7;
+  if (len <= 32) return 0.58;
+  return 0.48;
+};
+
 // Generates a deterministic SVG barcode (no external dependency required)
 function BarcodeSvg({ value = "" }) {
   const str = String(value || "ORDER");
@@ -240,6 +256,7 @@ export default function PrintLabelsModal({ groups = [], onClose }) {
   const [labelUnit, setLabelUnit] = useState("cm"); // default 50*25 cm
   const [exporting, setExporting] = useState(null); // "png" | "pdf" | null
   const [previewIndex, setPreviewIndex] = useState(0);
+  const [logoBroken, setLogoBroken] = useState(false);
   const touchStartXRef = useRef(null);
   const [businessProfile, setBusinessProfile] = useState({
     companyName: "ZENO",
@@ -255,8 +272,9 @@ export default function PrintLabelsModal({ groups = [], onClose }) {
     fetchBusinessProfile()
       .then((data) => {
         if (data) {
+          setLogoBroken(false);
           setBusinessProfile({
-            companyName: data.companyName || "ZENO",
+            companyName: sanitizeCompanyName(data.companyName),
             logoUrl: data.logoUrl || DEFAULT_LOGO_URL,
             phone: data.phone || "",
           });
@@ -276,6 +294,7 @@ export default function PrintLabelsModal({ groups = [], onClose }) {
     const canvasW = Math.max(300, Math.round(baseHeightPx * aspect));
 
     const logoImg = await loadImage(businessProfile.logoUrl || DEFAULT_LOGO_URL);
+    const companyName = sanitizeCompanyName(businessProfile.companyName);
     const businessPhone = businessProfile.phone || "";
 
     return groups.map((group) => {
@@ -289,71 +308,107 @@ export default function PrintLabelsModal({ groups = [], onClose }) {
 
       const padX = canvasW * 0.045;
       const padY = canvasH * 0.05;
+      const topSectionBottom = canvasH * 0.44;
+      const ruleY = topSectionBottom;
 
-      // Top-left logo
-      const leftW = canvasW * 0.56;
+      // Top-left logo (logo image already includes brand text; fallback to text if missing)
+      const logoBoxHeight = canvasH * 0.30;
+      let brandTextX = padX;
       if (logoImg) {
-        const logoH = canvasH * 0.34;
-        const scale = Math.min(leftW / logoImg.width, logoH / logoImg.height);
+        const scale = Math.min(
+          (canvasW * 0.46) / logoImg.width,
+          logoBoxHeight / logoImg.height
+        );
         const drawW = logoImg.width * scale;
         const drawH = logoImg.height * scale;
         ctx.drawImage(logoImg, padX, padY, drawW, drawH);
-      }
-
-      // Business phone below logo
-      if (businessPhone) {
-        ctx.fillStyle = "#000000";
-        ctx.font = `500 ${Math.round(canvasH * 0.11)}px Arial, Helvetica, sans-serif`;
+        brandTextX = padX + drawW * 0.35;
+      } else {
+        const brandFontSize = Math.round(canvasH * 0.22);
+        ctx.fillStyle = "#0b1f3a";
+        ctx.font = `800 ${brandFontSize}px Arial, Helvetica, sans-serif`;
+        ctx.textAlign = "left";
         ctx.textBaseline = "top";
-        ctx.fillText(businessPhone, padX, padY + canvasH * 0.38);
+        ctx.fillText(companyName, padX, padY - canvasH * 0.01, canvasW * 0.36);
+        brandTextX = padX;
       }
 
-      // Top-right corner: product & colour above barcode, barcode at top-right, order ID below
-      const rightW = canvasW * 0.37;
+      // Business phone aligned cleanly below logo/brand
+      const bizPhoneFontSize = Math.round(canvasH * 0.105);
+      const bizPhoneText = businessPhone || "";
+      const bizPhoneX = brandTextX + canvasW * 0.01;
+      const bizPhoneY = ruleY - bizPhoneFontSize * 1.18;
+      let bizPhoneWidth = 0;
+      if (bizPhoneText) {
+        ctx.fillStyle = "#000000";
+        ctx.font = `700 ${bizPhoneFontSize}px Arial, Helvetica, sans-serif`;
+        ctx.textAlign = "left";
+        ctx.textBaseline = "top";
+        ctx.fillText(bizPhoneText, bizPhoneX, bizPhoneY, canvasW * 0.36);
+        bizPhoneWidth = Math.min(ctx.measureText(bizPhoneText).width, canvasW * 0.36);
+      }
+
+      // Top-right: product–color above bold order ID
       const productText = [group.productNames.join(", "), group.colors.join(", ")]
         .filter(Boolean)
         .join("–");
       const orderIdText = group.orderIds[0] || "—";
 
-      const productFontSize = Math.round(canvasH * 0.085);
-      const barcodeGap = canvasH * 0.015;
-      const barcodeW = rightW;
-      const barcodeH = canvasH * 0.26;
-      const barcodeX = canvasW - barcodeW;
-      const barcodeY = productFontSize + barcodeGap;
-
       ctx.fillStyle = "#000000";
-      ctx.font = `500 ${productFontSize}px Arial, Helvetica, sans-serif`;
-      ctx.textAlign = "center";
+      ctx.font = `700 ${Math.round(canvasH * 0.085)}px Arial, Helvetica, sans-serif`;
+      ctx.textAlign = "right";
       ctx.textBaseline = "top";
-      ctx.fillText(productText || "—", barcodeX + barcodeW / 2, 0, barcodeW);
+      ctx.fillText(productText || "—", canvasW - padX, padY, canvasW * 0.36);
 
-      drawBarcodeToCanvas(ctx, orderIdText, barcodeX, barcodeY, barcodeW, barcodeH);
+      ctx.font = `800 ${Math.round(canvasH * 0.125)}px Arial, Helvetica, sans-serif`;
+      ctx.fillText(orderIdText, canvasW - padX, padY + canvasH * 0.125, canvasW * 0.36);
 
-      ctx.textBaseline = "top";
-      ctx.font = `500 ${Math.round(canvasH * 0.1)}px Arial, Helvetica, sans-serif`;
-      ctx.fillText(orderIdText, barcodeX + barcodeW / 2, barcodeY + barcodeH + canvasH * 0.025, barcodeW);
-      ctx.textAlign = "left";
+      // Horizontal divider split around business phone (matching reference image)
+      ctx.strokeStyle = "#000000";
+      ctx.lineWidth = Math.max(2, canvasH * 0.006);
+      ctx.beginPath();
+      if (bizPhoneText) {
+        const gapPad = canvasW * 0.018;
+        const leftEnd = Math.max(padX, bizPhoneX - gapPad);
+        const rightStart = Math.min(canvasW - padX, bizPhoneX + bizPhoneWidth + gapPad);
+        ctx.moveTo(padX, ruleY);
+        ctx.lineTo(leftEnd, ruleY);
+        ctx.moveTo(rightStart, ruleY);
+        ctx.lineTo(canvasW - padX, ruleY);
+      } else {
+        ctx.moveTo(padX, ruleY);
+        ctx.lineTo(canvasW - padX, ruleY);
+      }
+      ctx.stroke();
 
-      // Bottom-left customer name & phone
+      // Middle: bold customer name (scaled by length)
       const customerName = group.customer || "Customer";
       const customerPhone = group.phone && group.phone !== "—" ? group.phone : "";
-      const phoneFontSize = Math.round(canvasH * 0.115);
-      const nameFontSize = Math.round(canvasH * 0.22);
+      const phoneRuleY = canvasH * 0.77;
 
-      const bottomY = canvasH - padY;
-      if (customerPhone) {
-        ctx.fillStyle = "#000000";
-        ctx.font = `500 ${phoneFontSize}px Arial, Helvetica, sans-serif`;
-        ctx.textBaseline = "bottom";
-        ctx.fillText(customerPhone, padX, bottomY, canvasW - padX * 2);
-      }
-
-      const nameY = customerPhone ? bottomY - phoneFontSize * 1.45 : bottomY;
+      const nameScale = getCustomerNameScale(customerName);
+      const nameFontSize = Math.round(canvasH * 0.24 * nameScale);
       ctx.fillStyle = "#000000";
-      ctx.font = `900 ${nameFontSize}px Arial, Helvetica, sans-serif`;
-      ctx.textBaseline = "bottom";
-      ctx.fillText(customerName, padX, nameY, canvasW - padX * 2);
+      ctx.font = `800 ${nameFontSize}px Arial, Helvetica, sans-serif`;
+      ctx.textAlign = "left";
+      ctx.textBaseline = "middle";
+      ctx.fillText(customerName, padX, (ruleY + phoneRuleY) / 2, canvasW - padX * 2);
+
+      // Lower divider + Phone: <number>
+      ctx.beginPath();
+      ctx.moveTo(padX, phoneRuleY);
+      ctx.lineTo(canvasW - padX, phoneRuleY);
+      ctx.stroke();
+
+      const customerPhoneFontSize = Math.round(canvasH * 0.115);
+      ctx.font = `700 ${customerPhoneFontSize}px Arial, Helvetica, sans-serif`;
+      ctx.textBaseline = "middle";
+      ctx.fillText(
+        customerPhone ? `Phone: ${customerPhone}` : "Phone: —",
+        padX,
+        phoneRuleY + (canvasH - phoneRuleY) * 0.52,
+        canvasW - padX * 2
+      );
 
       return { canvas, orderIdText };
     });
@@ -426,26 +481,35 @@ export default function PrintLabelsModal({ groups = [], onClose }) {
         const customerName = group.customer || "Customer";
         const customerPhone = group.phone && group.phone !== "—" ? group.phone : "";
         const businessPhone = businessProfile.phone || "";
+        const companyName = sanitizeCompanyName(businessProfile.companyName);
         const logoUrl = businessProfile.logoUrl || DEFAULT_LOGO_URL;
+        const nameScale = getCustomerNameScale(customerName);
 
         return `
           <div class="label-page">
-            <div class="top-row">
-              <div class="left-col">
-                <div class="brand-row">
-                  <img src="${escapeHtml(logoUrl)}" alt="" class="brand-logo" />
+            <div class="top-section">
+              <div class="top-row">
+                <div class="brand-block">
+                  <img src="${escapeHtml(logoUrl)}" alt="" class="brand-logo" onerror="this.style.display='none';this.nextElementSibling.style.display='inline';" />
+                  <span class="brand-name" style="display:none;">${escapeHtml(companyName)}</span>
+                  ${businessPhone ? `<span class="biz-phone">${escapeHtml(businessPhone)}</span>` : ""}
                 </div>
-                ${businessPhone ? `<div class="biz-phone">${escapeHtml(businessPhone)}</div>` : ""}
+                <div class="meta-block">
+                  <div class="product-line">${escapeHtml(productText || "—")}</div>
+                  <div class="order-id">${escapeHtml(orderIdText)}</div>
+                </div>
               </div>
-              <div class="right-col">
-                <div class="product-line">${escapeHtml(productText || "—")}</div>
-                <div class="barcode-wrap">${buildBarcodeMarkup(orderIdText)}</div>
-                <div class="order-id">${escapeHtml(orderIdText)}</div>
+              <div class="top-divider-row">
+                <span class="rule-line rule-left"></span>
+                <span class="rule-line rule-right"></span>
               </div>
             </div>
+            <div class="customer-row">
+              <div class="customer-name" style="font-size:${(h * 0.24 * nameScale).toFixed(3)}${unit};">${escapeHtml(customerName)}</div>
+            </div>
             <div class="bottom-row">
-              <div class="customer-name">${escapeHtml(customerName)}</div>
-              ${customerPhone ? `<div class="customer-phone">${escapeHtml(customerPhone)}</div>` : ""}
+              <div class="bottom-divider"></div>
+              <div class="customer-phone">Phone: ${escapeHtml(customerPhone || "—")}</div>
             </div>
           </div>
         `;
@@ -488,95 +552,120 @@ export default function PrintLabelsModal({ groups = [], onClose }) {
               page-break-after: always;
               break-after: page;
               overflow: hidden;
-              position: relative;
             }
             .label-page:last-child {
               page-break-after: auto;
               break-after: auto;
+            }
+            .top-section {
+              display: flex;
+              flex-direction: column;
+              justify-content: space-between;
+              height: 44%;
             }
             .top-row {
               display: flex;
               justify-content: space-between;
               align-items: flex-start;
               gap: 4%;
-              height: 58%;
             }
-            .left-col {
-              width: 56%;
-              display: flex;
-              flex-direction: column;
-              justify-content: flex-start;
-              gap: 6%;
-            }
-            .brand-row {
+            .brand-block {
+              position: relative;
               display: flex;
               align-items: center;
-              gap: 4%;
+              max-width: 60%;
+              padding-bottom: ${h * 0.14}${unit};
             }
             .brand-logo {
-              height: ${h * 0.34}${unit};
-              max-width: 100%;
+              height: ${h * 0.28}${unit};
+              max-width: ${w * 0.42}${unit};
               object-fit: contain;
               flex-shrink: 0;
             }
-            .biz-phone {
-              font-size: ${h * 0.11}${unit};
-              font-weight: 500;
-              letter-spacing: 0.06em;
-              color: #000;
-              margin-top: ${h * 0.04}${unit};
+            .brand-name {
+              font-size: ${h * 0.22}${unit};
+              font-weight: 800;
+              letter-spacing: 0.02em;
+              line-height: 1;
+              color: #0b1f3a;
+              white-space: nowrap;
             }
-            .right-col {
-              position: absolute;
-              top: 0;
-              right: 0;
-              width: 37%;
+            .meta-block {
               display: flex;
               flex-direction: column;
-              align-items: center;
-              justify-content: flex-start;
+              align-items: flex-end;
+              text-align: right;
+              max-width: 38%;
             }
             .product-line {
               font-size: ${h * 0.085}${unit};
-              font-weight: 500;
-              text-align: center;
+              font-weight: 700;
+              white-space: nowrap;
+              overflow: hidden;
+              text-overflow: ellipsis;
+              max-width: 100%;
+            }
+            .order-id {
+              font-size: ${h * 0.125}${unit};
+              font-weight: 800;
+              line-height: 1.15;
+              margin-top: ${h * 0.02}${unit};
+            }
+            .top-divider-row {
+              display: flex;
+              align-items: center;
+              width: 100%;
+            }
+            .rule-line {
+              height: 1.5px;
+              background: #000;
+            }
+            .rule-left {
+              width: 18%;
+            }
+            .rule-right {
+              flex: 1;
+              margin-left: 24%;
+            }
+            .biz-phone {
+              position: absolute;
+              left: 20%;
+              bottom: 0;
+              font-size: ${h * 0.105}${unit};
+              font-weight: 700;
+              letter-spacing: 0.03em;
+              white-space: nowrap;
+            }
+            .customer-row {
+              flex: 1;
+              display: flex;
+              align-items: center;
+            }
+            .customer-name {
+              font-size: ${h * 0.24}${unit};
+              font-weight: 800;
+              line-height: 1.05;
+              letter-spacing: -0.01em;
+              color: #000;
               white-space: nowrap;
               overflow: hidden;
               text-overflow: ellipsis;
               width: 100%;
-              margin-bottom: ${h * 0.015}${unit};
-            }
-            .barcode-wrap {
-              width: 100%;
-              height: ${h * 0.26}${unit};
-            }
-            .order-id {
-              font-size: ${h * 0.1}${unit};
-              font-weight: 500;
-              letter-spacing: 0.03em;
-              margin-top: ${h * 0.025}${unit};
-              text-align: center;
             }
             .bottom-row {
               display: flex;
               flex-direction: column;
-              justify-content: flex-end;
-              gap: 2%;
+              gap: ${h * 0.04}${unit};
             }
-            .customer-name {
-              font-size: ${h * 0.22}${unit};
-              font-weight: 900;
-              line-height: 1.35;
-              letter-spacing: 0.02em;
-              margin-bottom: ${h * 0.03}${unit};
-              color: #000;
+            .bottom-divider {
+              width: 100%;
+              height: 1.5px;
+              background: #000;
             }
             .customer-phone {
               font-size: ${h * 0.115}${unit};
-              font-weight: 500;
-              letter-spacing: 0.06em;
-              line-height: 1.1;
-              margin-bottom: ${h * 0.02}${unit};
+              font-weight: 700;
+              letter-spacing: 0.01em;
               color: #000;
             }
           </style>
@@ -609,6 +698,7 @@ export default function PrintLabelsModal({ groups = [], onClose }) {
     Number(labelWidth) > 0 && Number(labelHeight) > 0
       ? `${labelWidth} / ${labelHeight}`
       : "2 / 1";
+  const previewNameScale = getCustomerNameScale(previewGroup?.customer || "Customer");
 
   const handleTouchStart = (e) => {
     touchStartXRef.current = e.touches?.[0]?.clientX ?? null;
@@ -743,45 +833,59 @@ export default function PrintLabelsModal({ groups = [], onClose }) {
                 onTouchEnd={handleTouchEnd}
               >
                 <div
-                  className="relative bg-white text-black border border-gray-300 shadow-sm w-full max-w-[380px] p-[3.5%_4.5%] flex flex-col justify-between overflow-hidden"
+                  className="bg-white text-black border border-gray-300 shadow-sm w-full max-w-[380px] px-[4.5%] py-[3.5%] flex flex-col justify-between overflow-hidden"
                   style={{ aspectRatio: previewRatio }}
                 >
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="w-[56%] flex flex-col gap-1">
-                      <div className="flex items-center">
-                        <img
-                          src={businessProfile.logoUrl || DEFAULT_LOGO_URL}
-                          alt=""
-                          className="h-11 max-w-full object-contain shrink-0"
-                        />
+                  <div className="flex flex-col justify-between h-[44%]">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="relative flex items-center min-w-0 pb-4">
+                        {!logoBroken ? (
+                          <img
+                            src={businessProfile.logoUrl || DEFAULT_LOGO_URL}
+                            alt=""
+                            onError={() => setLogoBroken(true)}
+                            className="h-10 max-w-[160px] object-contain shrink-0"
+                          />
+                        ) : (
+                          <span className="text-xl font-extrabold tracking-tight text-[#0b1f3a] leading-none truncate">
+                            {sanitizeCompanyName(businessProfile.companyName)}
+                          </span>
+                        )}
+                        {businessProfile.phone && (
+                          <span className="absolute left-[22%] bottom-0 text-xs font-bold tracking-wide text-black whitespace-nowrap">
+                            {businessProfile.phone}
+                          </span>
+                        )}
                       </div>
-                      {businessProfile.phone && (
-                        <div className="text-sm font-medium tracking-wider text-black mt-0.5">
-                          {businessProfile.phone}
+                      <div className="flex flex-col items-end text-right shrink-0 max-w-[42%]">
+                        <div className="text-[10px] font-bold truncate w-full">
+                          {previewProductText || "—"}
                         </div>
-                      )}
+                        <div className="text-sm font-extrabold leading-tight">
+                          {previewOrderId}
+                        </div>
+                      </div>
                     </div>
-                    <div className="absolute top-0 right-0 w-[37%] flex flex-col items-center">
-                      <div className="text-[11px] font-medium text-center truncate w-full mb-0.5">
-                        {previewProductText || "—"}
-                      </div>
-                      <div className="w-full h-9">
-                        <BarcodeSvg value={previewOrderId} />
-                      </div>
-                      <div className="text-xs font-medium tracking-wide mt-0.5">
-                        {previewOrderId}
-                      </div>
+                    <div className="flex items-center w-full">
+                      <span className="w-[18%] h-[1.5px] bg-black" />
+                      <span className="flex-1 ml-[24%] h-[1.5px] bg-black" />
                     </div>
                   </div>
-                  <div className="flex flex-col justify-end">
-                    <div className="text-2xl font-black leading-relaxed tracking-wide mb-1 text-black">
+
+                  <div className="flex-1 flex items-center">
+                    <div
+                      className="font-extrabold leading-none tracking-tight text-black truncate w-full"
+                      style={{ fontSize: `${(1.5 * previewNameScale).toFixed(2)}rem` }}
+                    >
                       {previewGroup.customer || "Customer"}
                     </div>
-                    {previewGroup.phone && previewGroup.phone !== "—" && (
-                      <div className="text-sm font-medium tracking-wider leading-tight text-black">
-                        {previewGroup.phone}
-                      </div>
-                    )}
+                  </div>
+
+                  <div className="flex flex-col gap-1.5">
+                    <div className="w-full h-[1.5px] bg-black" />
+                    <div className="text-xs font-bold tracking-wide text-black">
+                      Phone: {previewGroup.phone && previewGroup.phone !== "—" ? previewGroup.phone : "—"}
+                    </div>
                   </div>
                 </div>
               </div>

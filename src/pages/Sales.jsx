@@ -17,7 +17,18 @@ import DataTable from "../components/DataTable";
 import { focusNextOnEnter } from "../utils/formNav";
 import { formatDate, todayStr } from "../utils/dateFmt";
 import { formatMoney, formatMoneyText } from "../utils/currency";
-import { getBusinessProfile, printInvoice, baseOrderId } from "../utils/billing";
+import {
+  fetchAndSyncBusinessProfile,
+  getBusinessProfile,
+  printInvoice,
+  printThermalInvoice,
+  downloadThermalPng,
+  downloadThermalPdf,
+  buildThermalReceiptData,
+  buildThermalBarcodeMarkup,
+  formatLabelMoneyText,
+  baseOrderId,
+} from "../utils/billing";
 import {
   Plus,
   Trash2,
@@ -30,6 +41,7 @@ import {
   LucideReceiptText,
   Repeat,
   History,
+  Download,
 } from "lucide-react";
 
 // Tone mappings (including Returning status for items on transit back to warehouse)
@@ -54,6 +66,31 @@ const STATUSES = ["In progress", "Packed", "Transit", "Delivered", "Returning", 
 const PAID_STATUSES = ["COD", "Paid", "Unpaid"];
 
 const round2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
+
+const resolvePanNo = (profile) => {
+  if (!profile || typeof profile !== "object") return "";
+  return String(
+    profile.panNo ??
+      profile.panNumber ??
+      profile.pan_no ??
+      profile.pan ??
+      profile.vatPan ??
+      profile.taxId ??
+      profile.data?.panNo ??
+      profile.data?.panNumber ??
+      profile.data?.pan ??
+      "",
+  ).trim();
+};
+
+const normalizeProfilePan = (profile) => {
+  if (!profile || typeof profile !== "object") return profile;
+  const resolvedPan = resolvePanNo(profile);
+  return {
+    ...profile,
+    panNo: resolvedPan || profile.panNo || "",
+  };
+};
 
 // Nepali fiscal year runs Shrawan 1 (~July 17) to Ashadh end (~July 16 next year)
 const getFiscalYearMeta = (dateInput) => {
@@ -111,6 +148,358 @@ const makeEmptyOrderForm = () => ({
   deliveryCost: "",
 });
 
+function PrintBillModal({ group, onClose }) {
+  const [mode, setMode] = useState("thermal"); // "normal" | "thermal"
+  const [paperWidthMm, setPaperWidthMm] = useState(50);
+  const paperHeightMm = 120;
+  const [exporting, setExporting] = useState(null); // "png" | "pdf" | null
+  const [profile, setProfile] = useState(() =>
+    normalizeProfilePan(getBusinessProfile()),
+  );
+
+  useEffect(() => {
+    fetchBusinessProfile()
+      .then((apiProfile) => {
+        if (apiProfile) {
+          setProfile((prev) =>
+            normalizeProfilePan({ ...prev, ...apiProfile }),
+          );
+        }
+      })
+      .catch(() => {});
+
+    fetchAndSyncBusinessProfile()
+      .then((latest) => {
+        if (latest) {
+          setProfile((prev) => normalizeProfilePan({ ...prev, ...latest }));
+        }
+      })
+      .catch(() => {});
+  }, []);
+
+  const thermalGroup = useMemo(() => {
+    const mm = Math.max(48, Number(paperWidthMm) || 50);
+    return {
+      ...group,
+      paperWidthMm: mm,
+      paperHeightMm,
+      thermalSize: `${mm}x${paperHeightMm}mm`,
+    };
+  }, [group, paperWidthMm]);
+
+  const receipt = useMemo(() => {
+    const data = buildThermalReceiptData(thermalGroup, profile);
+    return {
+      ...data,
+      panNo: resolvePanNo(profile) || data.panNo || "",
+    };
+  }, [thermalGroup, profile]);
+
+  const handleDownloadPng = async () => {
+    if (exporting) return;
+    setExporting("png");
+    try {
+      await downloadThermalPng(thermalGroup, profile, paperWidthMm);
+    } finally {
+      setExporting(null);
+    }
+  };
+
+  const handleDownloadPdf = async () => {
+    if (exporting) return;
+    setExporting("pdf");
+    try {
+      await downloadThermalPdf(thermalGroup, profile, paperWidthMm);
+    } finally {
+      setExporting(null);
+    }
+  };
+
+  const handlePrint = () => {
+    if (mode === "normal") {
+      printInvoice(group);
+    } else {
+      printThermalInvoice(thermalGroup, profile, paperWidthMm);
+    }
+  };
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-ink/40 px-0 sm:px-4"
+      onClick={onClose}
+    >
+      <div
+        className="bg-card w-full sm:max-w-lg sm:rounded-lg rounded-t-lg border border-line max-h-[90vh] overflow-y-auto"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="flex items-center justify-between px-5 py-4 border-b border-line">
+          <p className="font-display text-lg text-ink">
+            Print Bill — {baseOrderId(group.primary.orderId) || "Order"}
+          </p>
+          <button onClick={onClose} className="text-muted hover:text-ink">
+            <X size={18} />
+          </button>
+        </div>
+
+        <div className="px-5 py-4 space-y-4">
+          {/* Mode Toggle */}
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              onClick={() => setMode("normal")}
+              className={`py-2 px-3 text-sm rounded-md border transition-colors ${
+                mode === "normal"
+                  ? "border-moss bg-moss-light/40 text-ink font-medium"
+                  : "border-line bg-paper text-muted hover:text-ink"
+              }`}
+            >
+              Normal print (A4)
+            </button>
+            <button
+              type="button"
+              onClick={() => setMode("thermal")}
+              className={`py-2 px-3 text-sm rounded-md border transition-colors ${
+                mode === "thermal"
+                  ? "border-moss bg-moss-light/40 text-ink font-medium"
+                  : "border-line bg-paper text-muted hover:text-ink"
+              }`}
+            >
+              Thermal print
+            </button>
+          </div>
+
+          {mode === "thermal" && (
+            <>
+              {/* Paper Size Controls */}
+              <div className="space-y-2">
+                <p className="text-xs uppercase tracking-wide text-muted">
+                  Thermal paper width ({paperWidthMm}×{paperHeightMm}mm)
+                </p>
+                <div className="flex flex-wrap items-center gap-2">
+                  <input
+                    type="number"
+                    min="48"
+                    step="1"
+                    value={paperWidthMm}
+                    onChange={(e) => setPaperWidthMm(e.target.value)}
+                    className="w-24 px-2.5 py-1.5 text-sm bg-paper rounded-md border border-line"
+                    aria-label="Thermal paper width in mm"
+                  />
+                  <span className="text-sm text-muted">mm</span>
+                  {[50, 58, 80, 112].map((preset) => (
+                    <button
+                      key={preset}
+                      type="button"
+                      onClick={() => setPaperWidthMm(preset)}
+                      className={`text-[11px] px-2.5 py-1 rounded border transition-colors ${
+                        Number(paperWidthMm) === preset
+                          ? "border-moss bg-moss-light/40 text-ink font-medium"
+                          : "border-line bg-paper text-muted hover:text-ink"
+                      }`}
+                    >
+                      {preset}mm
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Thermal Preview */}
+              <div className="bg-paper border border-line rounded-md p-3 flex justify-center overflow-x-auto">
+                <div
+                  className="bg-[#f7f5f0] text-[#111] border border-gray-300 shadow-sm p-4 shrink-0"
+                  style={{
+                    width: `${Math.min(340, Math.max(190, Number(paperWidthMm) * 3.8))}px`,
+                    minHeight: `${Math.round(Math.min(340, Math.max(190, Number(paperWidthMm) * 3.8)) * (paperHeightMm / Math.max(48, Number(paperWidthMm) || 50)))}px`,
+                  }}
+                >
+                  {receipt.logoUrl && (
+                    <img
+                      src={receipt.logoUrl}
+                      alt=""
+                      className="h-12 w-12 object-contain mx-auto mb-1"
+                    />
+                  )}
+                  <div className="text-center text-xs font-extrabold mt-0.5">
+                    {receipt.upperCompany}
+                  </div>
+                  {receipt.address && (
+                    <div className="text-center text-[10px] leading-snug">
+                      {receipt.address}
+                    </div>
+                  )}
+                  {(receipt.phone || receipt.panNo) && (
+                    <div className="text-center text-[10px] leading-snug">
+                      {[
+                        receipt.phone ? `Tel: ${receipt.phone}` : "",
+                        receipt.panNo ? `PAN: ${receipt.panNo}` : "",
+                      ]
+                        .filter(Boolean)
+                        .join(" | ")}
+                    </div>
+                  )}
+                  {receipt.email && (
+                    <div className="text-center text-[10px] leading-snug">
+                      {receipt.email}
+                    </div>
+                  )}
+
+                  <div className="border-t border-dashed border-gray-500 my-2" />
+                  <div className="text-center text-xs font-extrabold mb-1">
+                    SALES INVOICE
+                  </div>
+                  <div className="text-[10px] leading-snug">
+                    {[
+                      receipt.billNo ? `Bill No.: ${receipt.billNo}` : "",
+                      `Date: ${receipt.dateText}`,
+                    ]
+                      .filter(Boolean)
+                      .join(" | ")}
+                  </div>
+                  {receipt.cleanOrderId && (
+                    <div className="text-[10px] leading-snug">
+                      Order No: {receipt.cleanOrderId}
+                    </div>
+                  )}
+
+                  <div className="border-t border-dashed border-gray-500 my-2" />
+                  <div className="text-[10px] font-bold">CUSTOMER DETAILS:</div>
+                  <div className="text-[10px] leading-snug">
+                    Name: {receipt.customerName}
+                  </div>
+                  {receipt.customerPhone && (
+                    <div className="text-[10px] leading-snug">
+                      Phone: {receipt.customerPhone}
+                    </div>
+                  )}
+
+                  <div className="border-t border-dashed border-gray-500 my-2" />
+                  <div className="flex text-[9px] font-bold">
+                    <span className="w-[7%]">#</span>
+                    <span className="w-[43%]">ITEM</span>
+                    <span className="w-[12%] text-center">QTY</span>
+                    <span className="w-[19%] text-right">RATE</span>
+                    <span className="w-[19%] text-right">AMT</span>
+                  </div>
+                  <div className="border-t border-dashed border-gray-500 my-1.5" />
+
+                  {receipt.lines.map((item) => (
+                    <div key={item.idx} className="flex text-[9px] mb-1">
+                      <span className="w-[7%]">{item.idx}</span>
+                      <span className="w-[43%] pr-1">
+                        {item.name}
+                        {item.color && (
+                          <span className="block text-gray-700">
+                            ({item.color})
+                          </span>
+                        )}
+                      </span>
+                      <span className="w-[12%] text-center">{item.qty}</span>
+                      <span className="w-[19%] text-right">
+                        {formatLabelMoneyText(item.displayRate)}
+                      </span>
+                      <span className="w-[19%] text-right">
+                        {formatLabelMoneyText(item.displayAmount)}
+                      </span>
+                    </div>
+                  ))}
+
+                  <div className="border-t border-dashed border-gray-500 my-2" />
+                  <div className="space-y-0.5 text-[10px]">
+                    <div className="flex justify-end gap-4">
+                      <span>Subtotal:</span>
+                      <span className="w-20 text-right">
+                        {formatMoneyText(receipt.subtotalValue)}
+                      </span>
+                    </div>
+                    {receipt.discountValue > 0 && (
+                      <div className="flex justify-end gap-4">
+                        <span>Discount:</span>
+                        <span className="w-20 text-right">
+                          -{formatMoneyText(receipt.discountValue)}
+                        </span>
+                      </div>
+                    )}
+                    <div className="flex justify-end gap-4">
+                      <span>Delivery Charge:</span>
+                      <span className="w-20 text-right">
+                        {formatMoneyText(receipt.deliveryFee)}
+                      </span>
+                    </div>
+                    <div className="flex justify-end gap-4 font-extrabold text-xs">
+                      <span>GRAND TOTAL:</span>
+                      <span className="w-20 text-right">
+                        {formatMoneyText(receipt.grandTotalValue)}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="border-t border-dashed border-gray-500 my-2" />
+                  <div className="flex justify-end mt-5 mb-2">
+                    <div className="w-32 text-right text-[10px] border-b border-gray-700 pb-2">
+                      Signature:
+                    </div>
+                  </div>
+                  <div className="border-t border-dashed border-gray-500 my-2" />
+                  <div className="text-center text-[10px] mb-2">
+                    {receipt.invoiceNote}
+                  </div>
+                  {receipt.cleanOrderId && (
+                    <>
+                      <div
+                        className="w-3/5 h-9 mx-auto"
+                        dangerouslySetInnerHTML={{
+                          __html: buildThermalBarcodeMarkup(receipt.cleanOrderId),
+                        }}
+                      />
+                      <div className="text-center text-[10px] mt-0.5">
+                        {receipt.cleanOrderId}
+                      </div>
+                    </>
+                  )}
+                </div>
+              </div>
+            </>
+          )}
+        </div>
+
+        <div className="px-5 py-4 border-t border-line flex flex-wrap items-center gap-2">
+          {mode === "thermal" && (
+            <>
+              <button
+                type="button"
+                onClick={handleDownloadPng}
+                disabled={exporting !== null}
+                className="flex-1 min-w-[100px] flex items-center justify-center gap-1.5 py-2.5 px-3 text-sm font-medium rounded-md border border-line bg-paper text-ink hover:border-moss hover:text-moss-dark disabled:opacity-50 transition-colors"
+              >
+                <Download size={15} />
+                {exporting === "png" ? "Saving…" : "PNG"}
+              </button>
+              <button
+                type="button"
+                onClick={handleDownloadPdf}
+                disabled={exporting !== null}
+                className="flex-1 min-w-[100px] flex items-center justify-center gap-1.5 py-2.5 px-3 text-sm font-medium rounded-md border border-line bg-paper text-ink hover:border-moss hover:text-moss-dark disabled:opacity-50 transition-colors"
+              >
+                <Download size={15} />
+                {exporting === "pdf" ? "Saving…" : "PDF"}
+              </button>
+            </>
+          )}
+          <button
+            type="button"
+            onClick={handlePrint}
+            disabled={exporting !== null}
+            className="flex-[1.4] min-w-[140px] flex items-center justify-center gap-2 bg-moss text-white text-sm font-medium py-2.5 px-3 rounded-md hover:bg-moss-dark disabled:opacity-50 transition-colors"
+          >
+            <Printer size={15} />
+            Print
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export default function Sales({
   initialSearch,
   initialStatus,
@@ -152,6 +541,11 @@ export default function Sales({
   );
 
   const [deliveryMenuOpen, setDeliveryMenuOpen] = useState(false);
+
+  // ---------------------------------------------------------
+  // PRINT MODAL STATE
+  // ---------------------------------------------------------
+  const [printGroup, setPrintGroup] = useState(null);
 
   // ---------------------------------------------------------
   // AUDIT LOGS MODAL STATE
@@ -1403,7 +1797,7 @@ export default function Sales({
           <button
             onClick={(e) => {
               e.stopPropagation();
-              printInvoice(r);
+              setPrintGroup(r);
             }}
             className="text-muted hover:text-ink"
             title="Print invoice"
@@ -1777,7 +2171,7 @@ export default function Sales({
                     {product && Number(line.quantity) > (availableStock ?? 0) && (
                       <span className="text-clay">
                         {availableStock ?? 0} stock available at location
-                        {line.color ? ` for ${line.color}` : ""} 
+                        {line.color ? ` for ${line.color}` : ""}
                       </span>
                     )}
                   </div>
@@ -1987,7 +2381,7 @@ export default function Sales({
                 onClick={() => setShowInvoiceRemarks(true)}
                 className="text-xs text-moss-dark hover:underline"
               >
-                + Add invoice remarks 
+                + Add invoice remarks
               </button>
             ) : (
               <div className="space-y-1">
@@ -2044,7 +2438,6 @@ export default function Sales({
 
           <div className="grid grid-cols-3 gap-1.5">
             <label className="min-w-0 flex flex-col gap-0.5 text-[10px] font-medium text-muted">
-          
               <input
                 type="date"
                 value={fromDate}
@@ -2058,7 +2451,6 @@ export default function Sales({
             </label>
 
             <label className="min-w-0 flex flex-col gap-0.5 text-[10px] font-medium text-muted">
-             
               <input
                 type="date"
                 value={toDate}
@@ -2072,7 +2464,6 @@ export default function Sales({
             </label>
 
             <label className="min-w-0 flex flex-col gap-0.5 text-[10px] font-medium text-muted">
-         
               <select
                 value={status}
                 onChange={(e) => {
@@ -2152,7 +2543,7 @@ export default function Sales({
           </div>
         </div>
 
-       <div
+        <div
           ref={innerScrollRef}
           className="space-y-1.5 pb-4"
         >
@@ -2366,7 +2757,7 @@ export default function Sales({
                     <button
                       onClick={(e) => {
                         e.stopPropagation();
-                        printInvoice(r);
+                        setPrintGroup(r);
                       }}
                       className="text-muted hover:text-ink"
                       title="Print invoice"
@@ -2490,7 +2881,6 @@ export default function Sales({
               )}
 
               <label className="flex items-center gap-1.5 text-xs text-muted">
-                
                 <input
                   type="date"
                   value={fromDate}
@@ -2504,7 +2894,6 @@ export default function Sales({
               </label>
 
               <label className="flex items-center gap-1.5 text-xs text-muted">
-               
                 <input
                   type="date"
                   value={toDate}
@@ -2540,6 +2929,14 @@ export default function Sales({
           emptyLabel="No sales orders match your filters."
         />
       </div>
+
+      {/* PRINT BILL MODAL */}
+      {printGroup && (
+        <PrintBillModal
+          group={printGroup}
+          onClose={() => setPrintGroup(null)}
+        />
+      )}
 
       {/* AUDIT LOGS MODAL */}
       {logsModalOpen && (
