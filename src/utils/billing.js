@@ -14,6 +14,7 @@ export const DEFAULT_BUSINESS_PROFILE = {
 };
 
 const BUSINESS_PROFILE_STORAGE_KEY = "zeno-business-profile";
+let syncedProfileCache = null;
 
 const resolveApiBaseUrl = () => {
   const envBase =
@@ -27,20 +28,28 @@ const resolveApiBaseUrl = () => {
 export function getBusinessProfile() {
   if (typeof window === "undefined") return { ...DEFAULT_BUSINESS_PROFILE };
 
+  if (syncedProfileCache) {
+    return { ...DEFAULT_BUSINESS_PROFILE, ...syncedProfileCache };
+  }
+
   try {
     const raw = localStorage.getItem(BUSINESS_PROFILE_STORAGE_KEY);
-    return { ...DEFAULT_BUSINESS_PROFILE, ...(raw ? JSON.parse(raw) : {}) };
+    const parsed = {
+      ...DEFAULT_BUSINESS_PROFILE,
+      ...(raw ? JSON.parse(raw) : {}),
+    };
+    syncedProfileCache = parsed;
+    return { ...parsed };
   } catch {
     return { ...DEFAULT_BUSINESS_PROFILE };
   }
 }
 
 export function saveBusinessProfile(profile) {
+  const merged = { ...DEFAULT_BUSINESS_PROFILE, ...(profile || {}) };
+  syncedProfileCache = merged;
   if (typeof window === "undefined") return;
-  localStorage.setItem(
-    BUSINESS_PROFILE_STORAGE_KEY,
-    JSON.stringify({ ...DEFAULT_BUSINESS_PROFILE, ...(profile || {}) }),
-  );
+  localStorage.setItem(BUSINESS_PROFILE_STORAGE_KEY, JSON.stringify(merged));
 }
 
 export async function fetchAndSyncBusinessProfile() {
@@ -643,7 +652,7 @@ export function generateInvoiceHtml(group, profileOverride = null) {
 
 
     <div class="footer">
-      Thank you for your business.
+      Thank you for your purchase.
     </div>
 
   </div>
@@ -778,7 +787,11 @@ const drawBarcodeToCanvas = (ctx, value, x, y, w, h) => {
 };
 
 export function buildThermalReceiptData(group, profile) {
-  const merged = { ...DEFAULT_BUSINESS_PROFILE, ...(profile || {}) };
+  const merged = {
+    ...DEFAULT_BUSINESS_PROFILE,
+    ...getBusinessProfile(),
+    ...(profile || {}),
+  };
   const billSource = group.lines.find((line) => line.billNo) || group.primary;
   const rawDate = group.primary.orderDate || todayStr();
   const dateObj = new Date(rawDate);
@@ -879,7 +892,7 @@ export async function renderThermalReceiptCanvas(
   const logoImg = await loadImage(receipt.logoUrl);
 
   if (logoImg) {
-    const logoW = Math.round(widthPx * 0.34);
+    const logoW = Math.round(widthPx * 0.27);
     const ratio = logoW / logoImg.width;
     const drawH = logoImg.height * ratio;
     ctx.drawImage(logoImg, (widthPx - logoW) / 2, y, logoW, drawH);
@@ -1233,7 +1246,7 @@ export function printThermalInvoice(
       font-size: ${Math.max(9, mm * 0.135)}px;
     }
     .center { text-align: center; }
-    .logo { width: 28mm; height: auto; object-fit: contain; display: block; margin: 0 auto 2mm; }
+    .logo { width: 22mm; height: auto; object-fit: contain; display: block; margin: 0 auto 2mm; }
     .company { font-size: ${Math.max(10, mm * 0.15)}px; font-weight: 700; color: #222; margin-top: 1mm; }
     .meta { font-size: ${Math.max(8.5, mm * 0.125)}px; line-height: 1.4; margin-top: 1mm; }
     .dash { border-top: 1px dashed #555; margin: 2.5mm 0; }

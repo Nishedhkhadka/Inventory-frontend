@@ -1,9 +1,12 @@
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { X, Printer, Download } from "lucide-react";
 import { fetchBusinessProfile } from "../api/businessProfile";
 
 const DEFAULT_LOGO_URL =
   "https://wsrv.nl/?url=https%3A%2F%2Fcdn.zalient.shop%2Fshops%2Fshop_1769109112_0a83031d20aaa650.png&w=1920&q=80&output=webp&we&default=1";
+
+let cachedBusinessProfile = null;
 
 const sanitizeCompanyName = (name) => {
   const cleaned = String(name || "ZENO")
@@ -258,31 +261,45 @@ export default function PrintLabelsModal({ groups = [], onClose }) {
   const [previewIndex, setPreviewIndex] = useState(0);
   const [logoBroken, setLogoBroken] = useState(false);
   const touchStartXRef = useRef(null);
-  const [businessProfile, setBusinessProfile] = useState({
-    companyName: "ZENO",
-    logoUrl: DEFAULT_LOGO_URL,
-    phone: "",
-  });
+  const [businessProfile, setBusinessProfile] = useState(() => ({
+    companyName: cachedBusinessProfile?.companyName || "ZENO",
+    logoUrl: cachedBusinessProfile?.logoUrl || DEFAULT_LOGO_URL,
+    phone: cachedBusinessProfile?.phone || "",
+  }));
 
   useEffect(() => {
     setPreviewIndex(0);
   }, [groups.length]);
 
   useEffect(() => {
+    let active = true;
+    const targetLogo = businessProfile.logoUrl || DEFAULT_LOGO_URL;
+    const preloader = new Image();
+    preloader.src = targetLogo;
+
     fetchBusinessProfile()
       .then((data) => {
-        if (data) {
-          setLogoBroken(false);
-          setBusinessProfile({
-            companyName: sanitizeCompanyName(data.companyName),
-            logoUrl: data.logoUrl || DEFAULT_LOGO_URL,
-            phone: data.phone || "",
-          });
+        if (!active || !data) return;
+        const nextProfile = {
+          companyName: sanitizeCompanyName(data.companyName),
+          logoUrl: data.logoUrl || DEFAULT_LOGO_URL,
+          phone: data.phone || "",
+        };
+        cachedBusinessProfile = nextProfile;
+        setLogoBroken(false);
+        setBusinessProfile(nextProfile);
+        if (nextProfile.logoUrl && nextProfile.logoUrl !== targetLogo) {
+          const nextImg = new Image();
+          nextImg.src = nextProfile.logoUrl;
         }
       })
       .catch(() => {
         // Keep defaults if profile endpoint isn't reachable
       });
+
+    return () => {
+      active = false;
+    };
   }, []);
 
   const renderLabelCanvases = async () => {
@@ -717,9 +734,9 @@ export default function PrintLabelsModal({ groups = [], onClose }) {
     }
   };
 
-  return (
+  return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-ink/40 px-0 sm:px-4"
+      className="fixed inset-0 z-[10000] flex items-end sm:items-center justify-center bg-ink/40 backdrop-blur-md px-0 sm:px-4"
       onClick={onClose}
     >
       <div
@@ -837,38 +854,48 @@ export default function PrintLabelsModal({ groups = [], onClose }) {
                   style={{ aspectRatio: previewRatio }}
                 >
                   <div className="flex flex-col justify-between h-[44%]">
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="relative flex items-center min-w-0 pb-4">
-                        {!logoBroken ? (
-                          <img
-                            src={businessProfile.logoUrl || DEFAULT_LOGO_URL}
-                            alt=""
-                            onError={() => setLogoBroken(true)}
-                            className="h-10 max-w-[160px] object-contain shrink-0"
-                          />
-                        ) : (
-                          <span className="text-xl font-extrabold tracking-tight text-[#0b1f3a] leading-none truncate">
-                            {sanitizeCompanyName(businessProfile.companyName)}
-                          </span>
-                        )}
-                        {businessProfile.phone && (
-                          <span className="absolute left-[22%] bottom-0 text-xs font-bold tracking-wide text-black whitespace-nowrap">
-                            {businessProfile.phone}
-                          </span>
-                        )}
+                    <div className="flex items-start justify-between gap-2 min-h-0 flex-1">
+                      <div className="flex flex-col justify-between h-full min-w-0">
+                        <div className="flex items-center min-w-0">
+                          {!logoBroken ? (
+                            <img
+                              src={businessProfile.logoUrl || DEFAULT_LOGO_URL}
+                              alt=""
+                              loading="eager"
+                              decoding="sync"
+                              onError={() => setLogoBroken(true)}
+                              className="h-10 max-w-[160px] object-contain shrink-0"
+                            />
+                          ) : (
+                            <span className="text-xl font-extrabold tracking-tight text-[#0b1f3a] leading-none truncate">
+                              {sanitizeCompanyName(businessProfile.companyName)}
+                            </span>
+                          )}
+                        </div>
+                        <div className="flex items-center w-full mt-auto">
+                          <span className="w-[18%] h-[1.5px] bg-black shrink-0" />
+                          {businessProfile.phone ? (
+                            <>
+                              <span className="w-[4%] shrink-0" />
+                              <span className="text-[11px] font-bold tracking-wide text-black whitespace-nowrap leading-none">
+                                {businessProfile.phone}
+                              </span>
+                              <span className="w-[4%] shrink-0" />
+                            </>
+                          ) : (
+                            <span className="w-[24%] shrink-0" />
+                          )}
+                          <span className="flex-1 h-[1.5px] bg-black" />
+                        </div>
                       </div>
                       <div className="flex flex-col items-end text-right shrink-0 max-w-[42%]">
                         <div className="text-[10px] font-bold truncate w-full">
                           {previewProductText || "—"}
                         </div>
-                        <div className="text-sm font-extrabold leading-tight">
+                        <div className="text-sm font-extrabold leading-tight mt-0.5">
                           {previewOrderId}
                         </div>
                       </div>
-                    </div>
-                    <div className="flex items-center w-full">
-                      <span className="w-[18%] h-[1.5px] bg-black" />
-                      <span className="flex-1 ml-[24%] h-[1.5px] bg-black" />
                     </div>
                   </div>
 
@@ -923,6 +950,7 @@ export default function PrintLabelsModal({ groups = [], onClose }) {
           </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }

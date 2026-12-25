@@ -42,6 +42,7 @@ import {
   Repeat,
   History,
   Download,
+  Search,
 } from "lucide-react";
 
 // Tone mappings (including Returning status for items on transit back to warehouse)
@@ -148,44 +149,222 @@ const makeEmptyOrderForm = () => ({
   deliveryCost: "",
 });
 
+function SearchableProductSelect({
+  products,
+  value,
+  onChange,
+  placeholder = "Select product…",
+}) {
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState("");
+  const [activeIdx, setActiveIdx] = useState(0);
+  const containerRef = useRef(null);
+  const inputRef = useRef(null);
+
+  const indexedProducts = useMemo(
+    () =>
+      products.map((p) => ({
+        product: p,
+        searchText: `${p.name || ""} ${p.sku || ""} ${(p.colors || [])
+          .map((c) => c.name)
+          .join(" ")}`.toLowerCase(),
+      })),
+    [products],
+  );
+
+  const selectedProduct = useMemo(
+    () => products.find((p) => p._id === value) || null,
+    [products, value],
+  );
+
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return indexedProducts.slice(0, 60);
+    const terms = q.split(/\s+/);
+    const out = [];
+    for (let i = 0; i < indexedProducts.length; i++) {
+      const item = indexedProducts[i];
+      if (terms.every((t) => item.searchText.includes(t))) {
+        out.push(item);
+        if (out.length >= 60) break;
+      }
+    }
+    return out;
+  }, [indexedProducts, query]);
+
+  useEffect(() => {
+    if (!open) return;
+    const onDocMouseDown = (e) => {
+      if (containerRef.current && !containerRef.current.contains(e.target)) {
+        setOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", onDocMouseDown);
+    return () => document.removeEventListener("mousedown", onDocMouseDown);
+  }, [open]);
+
+  const openMenu = () => {
+    setQuery("");
+    setActiveIdx(0);
+    setOpen(true);
+    requestAnimationFrame(() => inputRef.current?.focus());
+  };
+
+  const selectProduct = (id) => {
+    onChange(id);
+    setOpen(false);
+    setQuery("");
+  };
+
+  return (
+    <div ref={containerRef} className="relative col-span-2 sm:col-span-1">
+      <input
+        type="text"
+        required
+        tabIndex={-1}
+        value={value || ""}
+        onChange={() => {}}
+        aria-hidden="true"
+        className="sr-only"
+      />
+
+      <button
+        type="button"
+        onClick={openMenu}
+        className="w-full px-3 py-2 text-sm bg-paper rounded-md border border-line text-left flex items-center justify-between gap-2 focus:outline-none focus:border-moss"
+      >
+        <span className={`truncate ${selectedProduct ? "text-ink" : "text-muted"}`}>
+          {selectedProduct
+            ? `${selectedProduct.name} — ${selectedProduct.currentStock} total stock`
+            : placeholder}
+        </span>
+        <ChevronDown size={14} className="text-muted shrink-0" />
+      </button>
+
+      {open && (
+        <div className="absolute z-30 mt-1 w-full min-w-[240px] rounded-md border border-line bg-paper shadow-md overflow-hidden">
+          <div className="flex items-center gap-1.5 px-2.5 py-1.5 border-b border-line bg-card">
+            <Search size={13} className="text-muted shrink-0" />
+            <input
+              ref={inputRef}
+              type="text"
+              value={query}
+              onChange={(e) => {
+                setQuery(e.target.value);
+                setActiveIdx(0);
+              }}
+              onKeyDown={(e) => {
+                if (e.key === "ArrowDown") {
+                  e.preventDefault();
+                  setActiveIdx((i) => Math.min(i + 1, Math.max(0, filtered.length - 1)));
+                } else if (e.key === "ArrowUp") {
+                  e.preventDefault();
+                  setActiveIdx((i) => Math.max(i - 1, 0));
+                } else if (e.key === "Enter" && filtered[activeIdx]) {
+                  e.preventDefault();
+                  selectProduct(filtered[activeIdx].product._id);
+                } else if (e.key === "Escape") {
+                  e.preventDefault();
+                  setOpen(false);
+                }
+              }}
+              placeholder="Search product…"
+              className="w-full text-xs bg-transparent text-ink focus:outline-none"
+            />
+          </div>
+
+          <div className="max-h-56 overflow-y-auto">
+            {filtered.length === 0 ? (
+              <div className="px-3 py-2.5 text-xs text-muted">No matching products</div>
+            ) : (
+              filtered.map(({ product: p }, idx) => {
+                const isSelected = p._id === value;
+                const isActive = idx === activeIdx;
+                return (
+                  <button
+                    key={p._id}
+                    type="button"
+                    onMouseEnter={() => setActiveIdx(idx)}
+                    onClick={() => selectProduct(p._id)}
+                    className={`w-full px-3 py-2 text-left text-xs flex items-center justify-between gap-2 border-b border-line/50 last:border-b-0 ${
+                      isActive ? "bg-moss-light/40 text-ink" : "text-ink hover:bg-card"
+                    } ${isSelected ? "font-semibold" : ""}`}
+                  >
+                    <span className="truncate">{p.name}</span>
+                    <span className="text-[11px] text-muted shrink-0">
+                      {p.currentStock} stock
+                    </span>
+                  </button>
+                );
+              })
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 function PrintBillModal({ group, onClose }) {
   const [mode, setMode] = useState("thermal"); // "normal" | "thermal"
   const [paperWidthMm, setPaperWidthMm] = useState(50);
-  const paperHeightMm = 120;
+  const [paperHeightMm, setPaperHeightMm] = useState(120);
   const [exporting, setExporting] = useState(null); // "png" | "pdf" | null
   const [profile, setProfile] = useState(() =>
     normalizeProfilePan(getBusinessProfile()),
   );
 
   useEffect(() => {
-    fetchBusinessProfile()
-      .then((apiProfile) => {
-        if (apiProfile) {
-          setProfile((prev) =>
-            normalizeProfilePan({ ...prev, ...apiProfile }),
-          );
-        }
-      })
-      .catch(() => {});
+    let active = true;
+    const currentLogo = (profile?.logoUrl || "").trim();
+    if (currentLogo) {
+      const preload = new Image();
+      preload.decoding = "sync";
+      preload.src = currentLogo;
+    }
 
     fetchAndSyncBusinessProfile()
       .then((latest) => {
-        if (latest) {
-          setProfile((prev) => normalizeProfilePan({ ...prev, ...latest }));
+        if (!active || !latest) return;
+        const normalized = normalizeProfilePan(latest);
+        if (normalized?.logoUrl) {
+          const img = new Image();
+          img.decoding = "sync";
+          img.src = normalized.logoUrl;
         }
+        setProfile((prev) => {
+          const merged = normalizeProfilePan({ ...prev, ...normalized });
+          return JSON.stringify(prev) === JSON.stringify(merged) ? prev : merged;
+        });
       })
       .catch(() => {});
+
+    fetchBusinessProfile()
+      .then((apiProfile) => {
+        if (!active || !apiProfile) return;
+        setProfile((prev) => {
+          const merged = normalizeProfilePan({ ...prev, ...apiProfile });
+          return JSON.stringify(prev) === JSON.stringify(merged) ? prev : merged;
+        });
+      })
+      .catch(() => {});
+
+    return () => {
+      active = false;
+    };
   }, []);
 
+  const mmWidth = Math.max(48, Number(paperWidthMm) || 50);
+  const mmHeight = Math.max(40, Number(paperHeightMm) || 120);
+
   const thermalGroup = useMemo(() => {
-    const mm = Math.max(48, Number(paperWidthMm) || 50);
     return {
       ...group,
-      paperWidthMm: mm,
-      paperHeightMm,
-      thermalSize: `${mm}x${paperHeightMm}mm`,
+      paperWidthMm: mmWidth,
+      paperHeightMm: mmHeight,
+      thermalSize: `${mmWidth}x${mmHeight}mm`,
     };
-  }, [group, paperWidthMm]);
+  }, [group, mmWidth, mmHeight]);
 
   const receipt = useMemo(() => {
     const data = buildThermalReceiptData(thermalGroup, profile);
@@ -199,7 +378,7 @@ function PrintBillModal({ group, onClose }) {
     if (exporting) return;
     setExporting("png");
     try {
-      await downloadThermalPng(thermalGroup, profile, paperWidthMm);
+      await downloadThermalPng(thermalGroup, profile, mmWidth, mmHeight);
     } finally {
       setExporting(null);
     }
@@ -209,7 +388,7 @@ function PrintBillModal({ group, onClose }) {
     if (exporting) return;
     setExporting("pdf");
     try {
-      await downloadThermalPdf(thermalGroup, profile, paperWidthMm);
+      await downloadThermalPdf(thermalGroup, profile, mmWidth, mmHeight);
     } finally {
       setExporting(null);
     }
@@ -219,9 +398,12 @@ function PrintBillModal({ group, onClose }) {
     if (mode === "normal") {
       printInvoice(group);
     } else {
-      printThermalInvoice(thermalGroup, profile, paperWidthMm);
+      printThermalInvoice(thermalGroup, profile, mmWidth, mmHeight);
     }
   };
+
+  const previewWidthPx = Math.min(340, Math.max(190, mmWidth * 3.8));
+  const previewMinHeightPx = Math.round(previewWidthPx * (mmHeight / mmWidth));
 
   return (
     <div
@@ -270,10 +452,10 @@ function PrintBillModal({ group, onClose }) {
 
           {mode === "thermal" && (
             <>
-              {/* Paper Size Controls */}
+              {/* Paper Size Controls (Width × Length) */}
               <div className="space-y-2">
                 <p className="text-xs uppercase tracking-wide text-muted">
-                  Thermal paper width ({paperWidthMm}×{paperHeightMm}mm)
+                  Thermal paper size ({mmWidth}×{mmHeight}mm)
                 </p>
                 <div className="flex flex-wrap items-center gap-2">
                   <input
@@ -282,53 +464,72 @@ function PrintBillModal({ group, onClose }) {
                     step="1"
                     value={paperWidthMm}
                     onChange={(e) => setPaperWidthMm(e.target.value)}
-                    className="w-24 px-2.5 py-1.5 text-sm bg-paper rounded-md border border-line"
+                    className="w-20 px-2.5 py-1.5 text-sm bg-paper rounded-md border border-line"
                     aria-label="Thermal paper width in mm"
                   />
+                  <span className="text-sm text-muted">×</span>
+                  <input
+                    type="number"
+                    min="40"
+                    step="1"
+                    value={paperHeightMm}
+                    onChange={(e) => setPaperHeightMm(e.target.value)}
+                    className="w-24 px-2.5 py-1.5 text-sm bg-paper rounded-md border border-line"
+                    aria-label="Thermal paper length in mm"
+                  />
                   <span className="text-sm text-muted">mm</span>
-                  {[50, 58, 80, 112].map((preset) => (
+                  {[
+                    { w: 50, h: 120, label: "50×120" },
+                    { w: 58, h: 120, label: "58×120" },
+                    { w: 80, h: 150, label: "80×150" },
+                  ].map((preset) => (
                     <button
-                      key={preset}
+                      key={preset.label}
                       type="button"
-                      onClick={() => setPaperWidthMm(preset)}
+                      onClick={() => {
+                        setPaperWidthMm(preset.w);
+                        setPaperHeightMm(preset.h);
+                      }}
                       className={`text-[11px] px-2.5 py-1 rounded border transition-colors ${
-                        Number(paperWidthMm) === preset
+                        mmWidth === preset.w && mmHeight === preset.h
                           ? "border-moss bg-moss-light/40 text-ink font-medium"
                           : "border-line bg-paper text-muted hover:text-ink"
                       }`}
                     >
-                      {preset}mm
+                      {preset.label}
                     </button>
                   ))}
                 </div>
               </div>
 
-              {/* Thermal Preview */}
+              {/* Thermal Preview (aligned to printThermalInvoice) */}
               <div className="bg-paper border border-line rounded-md p-3 flex justify-center overflow-x-auto">
                 <div
-                  className="bg-[#f7f5f0] text-[#111] border border-gray-300 shadow-sm p-4 shrink-0"
+                  className="bg-[#f7f5f0] text-[#111] border border-gray-300 shadow-sm shrink-0"
                   style={{
-                    width: `${Math.min(340, Math.max(190, Number(paperWidthMm) * 3.8))}px`,
-                    minHeight: `${Math.round(Math.min(340, Math.max(190, Number(paperWidthMm) * 3.8)) * (paperHeightMm / Math.max(48, Number(paperWidthMm) || 50)))}px`,
+                    width: `${previewWidthPx}px`,
+                    minHeight: `${previewMinHeightPx}px`,
+                    padding: "4mm 3.5mm",
                   }}
                 >
                   {receipt.logoUrl && (
                     <img
                       src={receipt.logoUrl}
                       alt=""
-                      className="h-12 w-12 object-contain mx-auto mb-1"
+                      decoding="sync"
+                      className="w-[28mm] max-w-full h-auto object-contain block mx-auto mb-1.5"
                     />
                   )}
-                  <div className="text-center text-xs font-extrabold mt-0.5">
+                  <div className="text-center text-xs font-bold text-[#222] mt-0.5">
                     {receipt.upperCompany}
                   </div>
                   {receipt.address && (
-                    <div className="text-center text-[10px] leading-snug">
+                    <div className="text-center text-[10px] leading-snug mt-0.5">
                       {receipt.address}
                     </div>
                   )}
                   {(receipt.phone || receipt.panNo) && (
-                    <div className="text-center text-[10px] leading-snug">
+                    <div className="text-center text-[10px] leading-snug mt-0.5">
                       {[
                         receipt.phone ? `Tel: ${receipt.phone}` : "",
                         receipt.panNo ? `PAN: ${receipt.panNo}` : "",
@@ -338,16 +539,16 @@ function PrintBillModal({ group, onClose }) {
                     </div>
                   )}
                   {receipt.email && (
-                    <div className="text-center text-[10px] leading-snug">
+                    <div className="text-center text-[10px] leading-snug mt-0.5">
                       {receipt.email}
                     </div>
                   )}
 
-                  <div className="border-t border-dashed border-gray-500 my-2" />
+                  <div className="border-t border-dashed border-[#555] my-2" />
                   <div className="text-center text-xs font-extrabold mb-1">
                     SALES INVOICE
                   </div>
-                  <div className="text-[10px] leading-snug">
+                  <div className="text-[10px] leading-relaxed">
                     {[
                       receipt.billNo ? `Bill No.: ${receipt.billNo}` : "",
                       `Date: ${receipt.dateText}`,
@@ -356,102 +557,96 @@ function PrintBillModal({ group, onClose }) {
                       .join(" | ")}
                   </div>
                   {receipt.cleanOrderId && (
-                    <div className="text-[10px] leading-snug">
+                    <div className="text-[10px] leading-relaxed">
                       Order No: {receipt.cleanOrderId}
                     </div>
                   )}
 
-                  <div className="border-t border-dashed border-gray-500 my-2" />
-                  <div className="text-[10px] font-bold">CUSTOMER DETAILS:</div>
-                  <div className="text-[10px] leading-snug">
+                  <div className="border-t border-dashed border-[#555] my-2" />
+                  <div className="text-[10px] font-bold leading-relaxed">
+                    CUSTOMER DETAILS:
+                  </div>
+                  <div className="text-[10px] leading-relaxed">
                     Name: {receipt.customerName}
                   </div>
                   {receipt.customerPhone && (
-                    <div className="text-[10px] leading-snug">
+                    <div className="text-[10px] leading-relaxed">
                       Phone: {receipt.customerPhone}
                     </div>
                   )}
 
-                  <div className="border-t border-dashed border-gray-500 my-2" />
-                  <div className="flex text-[9px] font-bold">
-                    <span className="w-[7%]">#</span>
-                    <span className="w-[43%]">ITEM</span>
-                    <span className="w-[12%] text-center">QTY</span>
-                    <span className="w-[19%] text-right">RATE</span>
-                    <span className="w-[19%] text-right">AMT</span>
+                  <div className="border-t border-dashed border-[#555] my-2" />
+                  <div className="flex gap-1 text-[9px] font-bold">
+                    <span className="w-[6%]">#</span>
+                    <span className="w-[44%]">ITEM</span>
+                    <span className="w-[10%] text-center">QTY</span>
+                    <span className="w-[20%] text-right">RATE</span>
+                    <span className="w-[20%] text-right">AMT</span>
                   </div>
-                  <div className="border-t border-dashed border-gray-500 my-1.5" />
+                  <div className="border-t border-dashed border-[#555] my-1.5" />
 
                   {receipt.lines.map((item) => (
-                    <div key={item.idx} className="flex text-[9px] mb-1">
-                      <span className="w-[7%]">{item.idx}</span>
-                      <span className="w-[43%] pr-1">
+                    <div key={item.idx} className="flex gap-1 text-[9px] mb-1.5">
+                      <span className="w-[6%]">{item.idx}</span>
+                      <span className="w-[44%] break-words">
                         {item.name}
                         {item.color && (
-                          <span className="block text-gray-700">
+                          <span className="block text-[#333]">
                             ({item.color})
                           </span>
                         )}
                       </span>
-                      <span className="w-[12%] text-center">{item.qty}</span>
-                      <span className="w-[19%] text-right">
+                      <span className="w-[10%] text-center">{item.qty}</span>
+                      <span className="w-[20%] text-right">
                         {formatLabelMoneyText(item.displayRate)}
                       </span>
-                      <span className="w-[19%] text-right">
+                      <span className="w-[20%] text-right">
                         {formatLabelMoneyText(item.displayAmount)}
                       </span>
                     </div>
                   ))}
 
-                  <div className="border-t border-dashed border-gray-500 my-2" />
-                  <div className="space-y-0.5 text-[10px]">
-                    <div className="flex justify-end gap-4">
+                  <div className="border-t border-dashed border-[#555] my-2" />
+                  <div className="space-y-1 text-[10px]">
+                    <div className="flex justify-between">
                       <span>Subtotal:</span>
-                      <span className="w-20 text-right">
-                        {formatMoneyText(receipt.subtotalValue)}
-                      </span>
+                      <span>{formatMoneyText(receipt.subtotalValue)}</span>
                     </div>
                     {receipt.discountValue > 0 && (
-                      <div className="flex justify-end gap-4">
+                      <div className="flex justify-between">
                         <span>Discount:</span>
-                        <span className="w-20 text-right">
-                          -{formatMoneyText(receipt.discountValue)}
-                        </span>
+                        <span>-{formatMoneyText(receipt.discountValue)}</span>
                       </div>
                     )}
-                    <div className="flex justify-end gap-4">
+                    <div className="flex justify-between">
                       <span>Delivery Charge:</span>
-                      <span className="w-20 text-right">
-                        {formatMoneyText(receipt.deliveryFee)}
-                      </span>
+                      <span>{formatMoneyText(receipt.deliveryFee)}</span>
                     </div>
-                    <div className="flex justify-end gap-4 font-extrabold text-xs">
+                    <div className="flex justify-between font-extrabold text-xs">
                       <span>GRAND TOTAL:</span>
-                      <span className="w-20 text-right">
-                        {formatMoneyText(receipt.grandTotalValue)}
-                      </span>
+                      <span>{formatMoneyText(receipt.grandTotalValue)}</span>
                     </div>
                   </div>
 
-                  <div className="border-t border-dashed border-gray-500 my-2" />
-                  <div className="flex justify-end mt-5 mb-2">
-                    <div className="w-32 text-right text-[10px] border-b border-gray-700 pb-2">
+                  <div className="border-t border-dashed border-[#555] my-2" />
+                  <div className="flex justify-end mt-6 mb-2">
+                    <div className="w-[45%] text-right text-[10px] border-b border-[#333] pb-3">
                       Signature:
                     </div>
                   </div>
-                  <div className="border-t border-dashed border-gray-500 my-2" />
-                  <div className="text-center text-[10px] mb-2">
+                  <div className="border-t border-dashed border-[#555] my-2" />
+                  <div className="text-center text-[10px] my-2">
                     {receipt.invoiceNote}
                   </div>
                   {receipt.cleanOrderId && (
                     <>
                       <div
-                        className="w-3/5 h-9 mx-auto"
+                        className="w-[62%] h-[11mm] mx-auto my-2"
                         dangerouslySetInnerHTML={{
                           __html: buildThermalBarcodeMarkup(receipt.cleanOrderId),
                         }}
                       />
-                      <div className="text-center text-[10px] mt-0.5">
+                      <div className="text-center text-[10px] mt-1">
                         {receipt.cleanOrderId}
                       </div>
                     </>
@@ -499,7 +694,6 @@ function PrintBillModal({ group, onClose }) {
     </div>
   );
 }
-
 export default function Sales({
   initialSearch,
   initialStatus,
@@ -2078,19 +2272,11 @@ export default function Sales({
                   key={i}
                   className="grid grid-cols-2 sm:grid-cols-4 gap-2 items-start bg-paper/60 rounded-md p-2"
                 >
-                  <select
-                    required
+                  <SearchableProductSelect
+                    products={products}
                     value={line.product}
-                    onChange={(e) => handleLineProductChange(i, e.target.value)}
-                    className="px-3 py-2 text-sm bg-paper rounded-md border border-line col-span-2 sm:col-span-1"
-                  >
-                    <option value="">Select product…</option>
-                    {products.map((p) => (
-                      <option key={p._id} value={p._id}>
-                        {p.name} — {p.currentStock} total stock
-                      </option>
-                    ))}
-                  </select>
+                    onChange={(productId) => handleLineProductChange(i, productId)}
+                  />
 
                   {hasColors ? (
                     <select
